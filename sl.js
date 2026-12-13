@@ -30,6 +30,7 @@ export class SL extends EventTarget {
     this.access = null; this.out = null; this.keysIn = []; this.ctlIn = null;
     this.sysex = true; this.virtual = true;
     this.ledCache = new Map(); this.screenCache = new Map(); this.keyLedCache = new Map();
+    this.outId = null; this.diag = [];
     this.lowestKey = 36; // C2 = linke Taste beim 61er ohne Oktavverschiebung
     this.layoutId = 1; // 1 = Knob-Layout, 2 = Box-Layout (Programmer's Guide: Set Screen Layout)
     this.model = { cols: [], leds: {}, keys: {}, layout: 1 }; // Spiegel fürs virtuelle SL am Bildschirm
@@ -40,10 +41,16 @@ export class SL extends EventTarget {
     if (!navigator.requestMIDIAccess) throw new Error('Dieser Browser kann kein Web MIDI. Bitte Chrome verwenden.');
     try { this.access = await navigator.requestMIDIAccess({ sysex: true }); this.sysex = true; }
     catch { this.access = await navigator.requestMIDIAccess(); this.sysex = false; }
-    this.access.onstatechange = () => this.wire();
+    this.access.onstatechange = e => this.wire(e);
     this.wire();
   }
-  wire() {
+  // Protokoll der Port-Ereignisse (für die Fehlersuche: __musiktool.sl.diag)
+  log(what, extra = '') {
+    this.diag.push(`${new Date().toISOString().slice(11, 23)} ${what} ${extra}`.trim());
+    if (this.diag.length > 300) this.diag.splice(0, this.diag.length - 300);
+  }
+  wire(e) {
+    if (e?.port) this.log('statechange', `${e.port.type} "${e.port.name}" ${e.port.state}/${e.port.connection}`);
     this.keysIn = [];
     this.ctlIn = null;
     for (const input of this.access.inputs.values()) {
@@ -54,8 +61,14 @@ export class SL extends EventTarget {
       if (ctl) this.ctlIn = input; else this.keysIn.push(input);
     }
     const out = [...this.access.outputs.values()].find(o => o.state === 'connected' && /incontrol/i.test(o.name)) || null;
-    const changed = out !== this.out;
-    this.out = out;
+    // Neu einrichten (Light Guide an, alle LEDs und Displays neu senden) nur, wenn das SL wirklich
+    // gewechselt hat oder weg war. macOS meldet bei jeder MIDI-Änderung im System (anderes Programm,
+    // virtueller Port, Bluetooth) ein statechange; Chrome kann dabei neue Port-Objekte für dasselbe
+    // Gerät liefern. Früher löste das jedes Mal eine Neueinrichtung aus, und das SL zeigte kurz
+    // seine eigenen Tasten-LEDs (alle blau).
+    const changed = (out?.id ?? null) !== this.outId;
+    if (changed) this.log('SL-Ausgang', out ? `"${out.name}" (${out.id})` : 'weg');
+    this.out = out; this.outId = out?.id ?? null;
     if (changed) { this.ledCache.clear(); this.screenCache.clear(); this.keyLedCache.clear(); }
     this.dispatchEvent(new CustomEvent('ports', {
       detail: { inputs: [...this.access.inputs.values()].map(p => p.name), sl: !!out, changed },
@@ -73,7 +86,7 @@ export class SL extends EventTarget {
       this.dispatchEvent(new CustomEvent('keys', { detail: { data } }));
     }
   }
-  send(b) { if (this.out) { try { this.out.send(b); } catch (e) { console.warn('MIDI senden fehlgeschlagen', e); } } }
+  send(b) { if (this.out) { try { this.out.send(b); } catch (e) { this.log('Sendefehler', e.message); console.warn('MIDI senden fehlgeschlagen', e); } } }
 
   // ---- LEDs ----
   rgb(id, [r, g, b], behaviour = 1) {
@@ -84,7 +97,7 @@ export class SL extends EventTarget {
     this.ledCache.set(id, key);
     this.send([...HDR, 0x03, id, behaviour, r & 127, g & 127, b & 127, 0xF7]);
   }
-  lightGuide(on) { if (this.sysex) this.send([...HDR, 0x05, on ? 1 : 0, 0xF7]); this.keyLedCache.clear(); }
+  lightGuide(on) { this.log('Light Guide', on ? 'an' : 'aus'); if (this.sysex) this.send([...HDR, 0x05, on ? 1 : 0, 0xF7]); this.keyLedCache.clear(); }
   keyLed(note, color) {
     const i = note - this.lowestKey;
     if (i < 0 || i > 60) return;
