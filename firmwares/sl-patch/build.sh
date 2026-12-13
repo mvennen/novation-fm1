@@ -8,7 +8,6 @@ cd "$(dirname "$0")"
 python3 patch.py felucca/firmware/src/ui_draw.c label val unit
 python3 patch.py melodee/firmware/src/ui_draw.c label0 val0 unit0
 (cd lcd4 && git apply ../lcd4-velocity.patch)
-(cd ../jangada 2>/dev/null && git apply ../sl-patch/jangada-steps.patch) || true
 gen() { (cd "$1" && python3 -c 'import sys; sys.path.insert(0, "tools"); sys.argv = ["build.py"]; import build; build.generate()' >/dev/null); }
 gen felucca; gen melodee; (cd melodee && python3 tools/gen_909_tables.py build/gen/x0x_drum_tables.h >/dev/null)
 V=$(sed -n 's/^#define FELUCCA_VERSION "\([^"]*\)".*/\1/p' felucca/firmware/src/felucca.c | head -n 1)
