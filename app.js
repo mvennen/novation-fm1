@@ -141,7 +141,7 @@ const FIRMWARES = [
 const isAlt = () => S.firmware !== 'open';
 async function loadFirmware(id) {
   const fw = FIRMWARES.find(f => f.id === id) || FIRMWARES[0];
-  S.firmware = fw.id; store.set('firmware', fw.id); S.altLabels = null; S.altLeds = null;
+  S.firmware = fw.id; store.set('firmware', fw.id); S.altLabels = null; S.altLeds = null; S.altTrack = 0;
   if (fmNode) { const old = fmNode; old.port.onmessage = null; try { old.port.postMessage({ type: 'release' }); old.port.postMessage({ type: 'stop' }); old.disconnect(); } catch {} fmNode = null; }
   for (const p of pending.values()) p.rej(new Error('Firmware gewechselt')); pending.clear();
   S.fm = null; S.alt = null;
@@ -325,6 +325,7 @@ function altState(leds, keys, playing) {
   for (let i = 0; i < 14; i++) st[168 + i] = (leds >> i) & 1;
   for (let k = 0; k < 27; k++) st[182 + k] = (keys >> k) & 1;
   st[14] = playing ? 1 : 0; st[18] = 0;
+  st[0] = S.altTrack || 0; // gewählte Spur der Firmware: die Tastatur spielt auf deren Kanal
   const fw = FIRMWARES.find(f => f.id === S.firmware);
   const L = S.altLabels;
   const knobs = L ? L.cols.slice(0, 4).map((c, i) => [c.label ? c.label.toUpperCase() : '', (c.value + (c.unit ? ' ' + c.unit : '')).trim(), c.ratio]) : [['K1', ''], ['K2', ''], ['K3', ''], ['K4', '']];
@@ -350,7 +351,8 @@ function onAlt(m) {
   if (m.store) idb.set('store:' + S.firmware, m.store).catch(() => {});
   if (m.labels) S.altLabels = m.labels;
   if (m.leds !== undefined) S.altLeds = [m.leds, m.keys, m.playing];
-  if (m.leds !== undefined || m.labels) { S.fm = altState(...(S.altLeds || [0, 0, 0])); renderFmUi(); refreshSL(); }
+  if (m.track !== undefined) S.altTrack = m.track;
+  if (m.leds !== undefined || m.labels || m.track !== undefined) { S.fm = altState(...(S.altLeds || [0, 0, 0])); renderFmUi(); refreshSL(); }
 }
 function renderFirmwareUi() {
   const sel = $('firmware'); if (!sel) return;
@@ -449,11 +451,12 @@ const fmChannel = () => { if (isJg()) return S.jg.state?.sel ?? 0; const t = S.f
 function targets() { return S.layer ? ['fm1', 'saw'] : [S.mode]; }
 function noteOn(note, vel, from = 'keys') {
   if (from === 'keys') S.lastNote = note;
-  const tg = targets();
+  const tg = targets(), ch = fmChannel();
+  tg.ch = ch; // Note-Off später auf denselben Kanal, auch wenn inzwischen die Spur gewechselt wurde
   S.held.set(note + ':' + from, tg);
   S.sustained.delete(note);
   for (const t of tg) {
-    if (t === 'fm1') fmFire('midi', { data: new Uint8Array([0x90 | fmChannel(), note, Math.max(1, vel)]) });
+    if (t === 'fm1') fmFire('midi', { data: new Uint8Array([0x90 | ch, note, Math.max(1, vel)]) });
     else sawNode?.port.postMessage({ type: 'on', note, vel: vel / 127 });
   }
   keyLeds();
@@ -463,7 +466,7 @@ function noteOff(note, from = 'keys') {
   S.held.delete(k);
   if (S.pedal && from === 'keys') { S.sustained.add(note); keyLeds(); return; }
   for (const t of tg) {
-    if (t === 'fm1') fmFire('midi', { data: new Uint8Array([0x80 | fmChannel(), note, 0]) });
+    if (t === 'fm1') fmFire('midi', { data: new Uint8Array([0x80 | (tg.ch ?? fmChannel()), note, 0]) });
     else sawNode?.port.postMessage({ type: 'off', note });
   }
   keyLeds();
@@ -529,7 +532,8 @@ sl.addEventListener('cc', e => {
     case CC.trackLeft: case CC.trackRight: {
       const d = cc === CC.trackLeft ? -1 : 1;
       if (S.mode === 'saw') { S.key = (S.key + d + 12) % 12; store.set('key', S.key); sl.notify('TONART', NOTE_NAMES[S.key] + ' ' + SCALES[S.scale][0]); return refreshAll(); }
-      return control(2, ENC.select, d);
+      // Felucca und Melodee wählen die Spur mit ALGORITHM (SELECT ist dort Tempo bzw. Seite)
+      return control(2, ['felucca', 'melodee'].includes(S.firmware) ? ENC.algorithm : ENC.select, d);
     }
     case CC.screenUp: case CC.screenDown: {
       const n = allExtras().length;

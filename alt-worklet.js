@@ -147,7 +147,8 @@ class AltFirmware extends AudioWorkletProcessor {
         msg.labels = { title: str(0, 32), cols: [0, 1, 2, 3, 4, 5, 6, 7].map(c => { const o = 32 + c * 44; return { label: str(o, 16), value: str(o + 16, 16), unit: str(o + 32, 8), ratio: dv.getInt32(o + 40, true) }; }) };
       }
     }
-    if (msg.leds !== undefined || msg.fb || msg.sectors || msg.store || msg.labels) this.port.postMessage(msg, transfer);
+    if (ex.sl_track) { const t = ex.sl_track() & 3; if (t !== this.sentTrack) { this.sentTrack = msg.track = t; } } // gewählte Spur (Felucca, Melodee)
+    if (msg.leds !== undefined || msg.fb || msg.sectors || msg.store || msg.labels || msg.track !== undefined) this.port.postMessage(msg, transfer);
   }
   process(_, outputs) {
     if (this.dead) return false;
