@@ -1,5 +1,9 @@
 // SAW·CHIP – eigener Synth für das Musik Tool (Supersaw + 8-Bit-Puls + Arpeggiator)
 // Läuft als AudioWorklet. Parameter kommen per port.postMessage({type:'params', p:{...}}).
+// wave: 0 = Supersaw, 1 = 8-Bit-Puls, 2 = KRISTALL (Modal-Synthese), 3 = VOX (Formant-Chor).
+// Die beiden neuen Engines liegen in eigenen Dateien; Arpeggiator, Mono und Akkord-Pads gelten für alle.
+import { Kristall } from './kristall-engine.js';
+import { Vox } from './vox-engine.js';
 
 const TAU = Math.PI * 2;
 // Verstimmung der 7 Sägezähne nach Analysen des JP-8000-Supersaw (Adam Szabo)
@@ -64,7 +68,12 @@ class SawChip extends AudioWorkletProcessor {
       wave: 0, detune: 0.45, mix: 0.75, cutoff: 0.75, reso: 0.15, attack: 0.02, decay: 0.4, sustain: 0.8,
       release: 0.35, envAmt: 0.25, sub: 0.0, glide: 0, duty: 0.25, crush: 0.5, vibrato: 0,
       arp: 0, arpRate: 0.5, arpOct: 1, arpMode: 0, mono: 0, volume: 0.7, bpm: 120, chord: 0,
+      material: 0.4, hard: 0.5, pos: 0.3, bright: 0.5, beat: 0.2,           // KRISTALL
+      vowel: 0.5, voice: 0.5, chor: 0.5, breath: 0.1, morph: 0,             // VOX
+      wheel: 0, pressure: 0,
     };
+    this.engines = [null, null, new Kristall(sampleRate), new Vox(sampleRate)];
+    this.mixL = new Float32Array(128); this.mixR = new Float32Array(128);
     this.held = [];     // gedrückte Tasten in Reihenfolge
     this.arpStep = 0; this.arpClock = 0; this.arpNote = -1;
     this.crushHold = [0, 0]; this.crushPhase = 0;
@@ -75,7 +84,7 @@ class SawChip extends AudioWorkletProcessor {
     if (m.type === 'params') Object.assign(this.p, m.p);
     else if (m.type === 'on') this.noteOn(m.note, m.vel);
     else if (m.type === 'off') this.noteOff(m.note);
-    else if (m.type === 'panic') { this.held = []; for (const v of this.voices) { v.amp.stage = 0; v.amp.v = 0; v.note = -1; } }
+    else if (m.type === 'panic') { this.held = []; for (const v of this.voices) { v.amp.stage = 0; v.amp.v = 0; v.note = -1; } for (const e of this.engines) e?.panic(); }
   }
   noteOn(note, vel) {
     this.held = this.held.filter(n => n !== note); this.held.push(note);
@@ -89,6 +98,8 @@ class SawChip extends AudioWorkletProcessor {
     this.release(note);
   }
   trigger(note, vel, legato = false) {
+    const eng = this.engines[this.p.wave];
+    if (eng) return eng.noteOn(note, vel ?? 0.8, legato, this.p);
     if (this.p.mono) {
       const v = this.voices[0];
       v.start(note, vel ?? v.vel, legato || this.p.glide > 0.01);
@@ -100,6 +111,7 @@ class SawChip extends AudioWorkletProcessor {
     v.start(note, vel, false);
   }
   release(note) {
+    for (const e of this.engines) e?.noteOff(note, this.p);
     for (const v of this.voices) if (v.note === note && v.amp.stage && v.amp.stage !== 3) v.stop();
     if (this.p.mono) this.voices[0].stop();
   }
@@ -175,12 +187,23 @@ class SawChip extends AudioWorkletProcessor {
         if (++this.crushPhase >= crushRate) { this.crushPhase = 0; this.crushHold[0] = Math.round(l * q) / q; this.crushHold[1] = Math.round(r * q) / q; }
         l = this.crushHold[0]; r = this.crushHold[1];
       }
-      l = Math.tanh(l * p.volume * 0.9); r = Math.tanh(r * p.volume * 0.9);
       L[i] = l; if (R !== L) R[i] = r;
+    }
+    // KRISTALL und VOX rechnen blockweise und mischen sich dazu (auch ausklingende Töne nach einem Engine-Wechsel)
+    let extra = 0;
+    for (const e of this.engines) if (e && e.activeCount) {
+      if (!extra) { if (this.mixL.length < N) { this.mixL = new Float32Array(N); this.mixR = new Float32Array(N); } this.mixL.fill(0); this.mixR.fill(0); }
+      extra += e.activeCount; e.render(this.mixL, this.mixR, N, p);
+    }
+    const gain = p.volume * 0.9;
+    for (let i = 0; i < N; i++) {
+      let l = L[i], r = R === L ? l : R[i];
+      if (extra) { if (R === L) l += (this.mixL[i] + this.mixR[i]) * 0.5; else { l += this.mixL[i]; r += this.mixR[i]; } }
+      l = Math.tanh(l * gain); L[i] = l; if (R !== L) R[i] = Math.tanh(r * gain);
       const a = Math.abs(l); if (a > peak) peak = a;
     }
     this.meter = Math.max(peak, this.meter * 0.9);
-    if ((this.count += N) > sr / 15) { this.count = 0; this.port.postMessage({ type: 'meter', v: this.meter, voices: this.voices.filter(v => v.active).length }); }
+    if ((this.count += N) > sr / 15) { this.count = 0; this.port.postMessage({ type: 'meter', v: this.meter, voices: this.voices.filter(v => v.active).length + extra }); }
     return true;
   }
 }

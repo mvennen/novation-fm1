@@ -1,5 +1,6 @@
 // FM-1 + SAW·CHIP am Novation SL MkIII – Hauptprogramm
 import { SL, CC, LED, PAD_NOTES } from './sl.js';
+import { ENGINES, ENGINE_DEFAULT, BANKS } from './engines.js';
 
 const $ = id => document.getElementById(id);
 const sl = new SL();
@@ -24,7 +25,7 @@ const PAD_BANK_B_TOP = ['OP1', 'OP2', 'OP3', 'OP4', 'OP5', 'OP6', 'TAP', 'PANIC'
 const SAW_DEFAULT = {
   wave: 0, detune: 0.5, mix: 0.8, cutoff: 0.8, reso: 0.2, attack: 0.01, decay: 0.4, sustain: 0.8, release: 0.3,
   envAmt: 0.15, sub: 0.2, glide: 0, duty: 0.3, crush: 0.4, vibrato: 0, arp: 0, arpRate: 0.6, arpOct: 1, arpMode: 0,
-  mono: 0, volume: 0.7, delay: 0.35, reverb: 0.35,
+  mono: 0, volume: 0.7, delay: 0.35, reverb: 0.35, ...ENGINE_DEFAULT,
 };
 const PRESETS = [
   ['TRANCE', {}],
@@ -36,13 +37,20 @@ const PRESETS = [
   ['CHIPBASS', { wave: 1, duty: 0.6, crush: 0.3, mix: 0, cutoff: 0.7, reso: 0.1, attack: 0, decay: 0.3, sustain: 0.8, release: 0.05, envAmt: 0.1, sub: 0.4, mono: 1, glide: 0.05, delay: 0, reverb: 0.05 }],
   ['GAMEBOY', { wave: 1, duty: 0.3, crush: 0.8, mix: 0.5, cutoff: 1, reso: 0, attack: 0, decay: 0.4, sustain: 0.5, release: 0.15, envAmt: 0, sub: 0, vibrato: 0.4, delay: 0.3, reverb: 0.2 }],
 ];
-const SAW_KNOBS = p => [
+const SAW_KNOBS = p => ENGINES[p.wave]?.knobs || [
   p.wave ? ['duty', 'DUTY'] : ['detune', 'DETUNE'], p.wave ? ['crush', 'CRUSH'] : ['mix', 'MIX'],
   ['cutoff', 'CUTOFF'], ['reso', 'RESO'], ['attack', 'ATTACK'], ['release', 'RELEASE'], ['envAmt', 'FLT ENV'], ['arpRate', 'ARP RATE'],
 ];
 const SAW_FADERS = [['volume', 'VOLUME'], ['sub', 'SUB OSC'], ['decay', 'DECAY'], ['sustain', 'SUSTAIN'],
   ['glide', 'GLIDE'], ['vibrato', 'VIBRATO'], ['delay', 'DELAY'], ['reverb', 'REVERB']];
-const SAW_ROW2 = ['WAVE', 'MONO', 'ARP', 'ARP OCT', 'ARP MODE', 'KEY -', 'KEY +', 'SCALE'];
+const SAW_ROW2 = ['ENGINE', 'MONO', 'ARP', 'ARP OCT', 'ARP MODE', 'KEY -', 'KEY +', 'SCALE'];
+// Engines des eigenen Synths: Supersaw, 8-Bit, KRISTALL, VOX (engines.js). Jede Bank hat 8 Presets.
+const ownEng = () => ENGINES[S.saw.wave] || ENGINES[0];
+const bank = () => BANKS[ownEng().bank] || PRESETS;
+const sawFaders = () => ownEng().faders || SAW_FADERS;
+const engColor = () => ownEng().color;
+const ownName = () => (ownEng().bank ? ownEng().name : 'SAW-CHIP');
+const fmtParam = ([k, , fmt]) => (fmt ? fmt(S.saw[k]) : String(Math.round(S.saw[k] * 100)));
 const ARP_MODES = ['GESPIELT', 'AUF', 'AUF+AB', 'ZUFALL'];
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'H'];
 const SCALES = [['Dur', [0, 2, 4, 5, 7, 9, 11]], ['Moll', [0, 2, 3, 5, 7, 8, 10]]];
@@ -311,10 +319,14 @@ function drawJgLcd() {
 // Scene ▲ (im FM-1-Modus) oder Shift + Scene ▲ öffnet es. Obere Kästen/Soft-Reihe 1 = Firmware bzw. SAW·CHIP,
 // untere Kästen/Soft-Reihe 2 = Engine der gewählten Spur, Pads = alle Engines auf einmal, Fader-Buttons = Spur.
 const MENU_ITEMS = [...FIRMWARES,
-  { id: 'saw', name: 'SAW-CHIP', color: [127, 30, 100], tags: ['SUPERSAW', '8-BIT ARP'] },
+  { id: 'saw', name: 'SAW-CHIP', color: [127, 30, 100], tags: ['SAW 8-BIT', 'KRIST VOX'] },
   { id: 'close', name: 'FERTIG', color: [70, 70, 70], tags: ['SCENE ^', 'ZURUECK'] }];
 S.menu = false; S.menuPage = 0; S.menuLoading = null;
 function menuEngines() {
+  if (S.mode === 'saw') return { // eigener Synth: Supersaw, 8-Bit, KRISTALL, VOX
+    tracks: 0, track: 0, cur: S.saw.wave,
+    list: ENGINES.map(e => ({ name: e.name, color: e.color })), set: i => setEngine(i),
+  };
   if (S.firmware === 'open') {
     const t = S.fm?.state[0] ?? 0;
     return {
@@ -346,7 +358,7 @@ function toggleMenu(on = !S.menu) {
 async function menuPickFirmware(i) {
   const it = MENU_ITEMS[i];
   if (it.id === 'close') return toggleMenu(false);
-  if (it.id === 'saw') { toggleMenu(false); return setMode('saw'); }
+  if (it.id === 'saw') { S.menuPage = 0; return setMode('saw'); } // Menü bleibt offen: untere Kästen = Engine
   if (it.id !== S.firmware) {
     S.menuLoading = it.id; refreshSL();
     try { await loadFirmware(it.id); } catch (e) { sl.notify('FEHLER', e.message); }
@@ -536,12 +548,20 @@ function sendSaw(quiet) {
   if (!quiet) { store.set('saw', { ...p, bpm: undefined }); renderSawUi(); refreshSL(); }
 }
 function setSaw(k, v) { S.saw[k] = v; sendSaw(); }
-function loadPreset(i) {
+function loadPreset(i, b = bank()) {
   S.sawPreset = i; store.set('sawPreset', i);
   const bpm = S.saw.bpm;
-  S.saw = { ...SAW_DEFAULT, ...PRESETS[i][1], bpm };
+  S.saw = { ...SAW_DEFAULT, ...b[i][1], bpm };
   sawNode?.port.postMessage({ type: 'panic' });
-  sendSaw(); sl.notify('SAW-CHIP', PRESETS[i][0]);
+  sendSaw(); sl.notify(ownName(), b[i][0]);
+}
+// Engine wechseln: Supersaw und 8-Bit teilen sich die Presets, KRISTALL und VOX laden ihr erstes Preset
+function setEngine(w) {
+  w = (w + ENGINES.length) % ENGINES.length;
+  if (w === S.saw.wave) return;
+  if (ENGINES[w].bank === ownEng().bank) setSaw('wave', w);
+  else { const b = BANKS[ENGINES[w].bank] || PRESETS; loadPreset(Math.max(0, b.findIndex(x => (x[1].wave ?? 0) === w)), b); }
+  sl.notify('ENGINE', ENGINES[w].name); refreshAll();
 }
 
 // ---------------- Noten-Routing ----------------
@@ -648,7 +668,11 @@ sl.addEventListener('keys', e => {
   if (st === 0x90 && d[2] > 0) return noteOn(d[1], d[2]);
   if (st === 0x80 || (st === 0x90 && d[2] === 0)) return noteOff(d[1]);
   if (st === 0xB0 && d[1] === 64) return pedal(d[2] >= 64);
-  if (st === 0xB0 && d[1] === 1 && targets().includes('saw')) { S.saw.vibratoWheel = d[2] / 127; sawNode?.port.postMessage({ type: 'params', p: { vibrato: Math.max(S.saw.vibrato, d[2] / 127) } }); }
+  if (st === 0xB0 && d[1] === 1 && targets().includes('saw')) { // Modulationsrad: Vibrato, bei VOX der Vokal
+    S.saw.vibratoWheel = d[2] / 127;
+    sawNode?.port.postMessage({ type: 'params', p: ownEng().id === 'vox' ? { wheel: d[2] / 127 } : { wheel: d[2] / 127, vibrato: Math.max(S.saw.vibrato, d[2] / 127) } });
+  }
+  if (st === 0xD0 && targets().includes('saw')) sawNode?.port.postMessage({ type: 'params', p: { pressure: d[1] / 127 } }); // Aftertouch (VOX)
   if (targets().includes('fm1') && (st === 0xB0 || st === 0xE0 || st === 0xD0 || st === 0xA0)) {
     const data = new Uint8Array(d.length); data.set(d); data[0] = st | fmChannel();
     fmFire('midi', { data });
@@ -756,7 +780,7 @@ function allExtras() { return (S.fm?.screen?.targets || []).filter(t => t.label 
 const PAGE_NAMES = { 0: 'HOME', 1: 'SEQ', 2: 'SELECT', 3: 'ENVELOPE', 4: 'LFO', 6: 'GLOBAL', 8: 'SAVE', 10: 'FX', 15: 'EDIT', 16: 'PRESETS' };
 // Fader 1–n = Lautstärke der Spuren; hat die Firmware weniger als 8 Spuren, ist Fader 8 der Master
 function fader(i, v) {
-  if (S.mode === 'saw') return setSaw(SAW_FADERS[i][0], v / 127);
+  if (S.mode === 'saw') return setSaw(sawFaders()[i][0], v / 127);
   if (isJg()) return jgFader(i, v);
   if (i < trackCount() && (!isAlt() || S.altMix)) return mixLevel(i, v);
   if (i === 7) { S.master = Math.round(v * 1023 / 127); control(3, 0, S.master); refreshSL(); }
@@ -773,7 +797,7 @@ function soft(i, down) {
     if (i < 8) return loadPreset(i);
     const p = S.saw;
     switch (i - 8) {
-      case 0: setSaw('wave', 1 - p.wave); break;
+      case 0: setEngine(p.wave + 1); break;
       case 1: setSaw('mono', 1 - p.mono); break;
       case 2: setSaw('arp', 1 - p.arp); break;
       case 3: setSaw('arpOct', (p.arpOct % 3) + 1); break;
@@ -928,7 +952,7 @@ function renderSongs() {
 
 function setMode(m) {
   S.mode = m; store.set('mode', m);
-  sl.notify(m === 'fm1' ? 'FM-1' : 'SAW-CHIP', m === 'fm1' ? 'Original-Engine' : PRESETS[S.sawPreset][0]);
+  sl.notify(m === 'fm1' ? 'FM-1' : ownName(), m === 'fm1' ? 'Original-Engine' : bank()[S.sawPreset]?.[0] || '');
   refreshAll();
 }
 
@@ -944,7 +968,7 @@ let slTimer;
 function refreshSL() { if (!slTimer) slTimer = setTimeout(() => { slTimer = null; drawSL(); renderVirtual(); }, 30); }
 function refreshAll() { renderSawUi(); renderFmUi(); refreshSL(); keyLeds(); }
 function drawCommonSL() {
-  const saw = S.mode === 'saw', sawColor = S.saw.wave ? [10, 127, 30] : [127, 30, 100];
+  const saw = S.mode === 'saw', sawColor = engColor();
   sl.rgb(LED.stop, [40, 40, 40]); sl.rgb(LED.loop, [60, 40, 0]); sl.rgb(LED.record, [25, 0, 0]);
   for (const id of [LED.rewind, LED.forward, LED.trackLeft, LED.trackRight, LED.screenUp, LED.screenDown, LED.clear, LED.grid]) sl.rgb(id, [30, 30, 30]);
   sl.rgb(LED.duplicate, S.songs ? [0, 127, 80] : [0, 30, 20]);
@@ -975,7 +999,7 @@ function drawSLMain() {
   const saw = S.mode === 'saw';
   const leds = S.fm ? S.fm.state.subarray(168, 209) : new Uint8Array(41);
   const t = S.fm ? S.fm.state[0] : 0, tc = sourceColor(t);
-  const sawColor = S.saw.wave ? [10, 127, 30] : [127, 30, 100];
+  const sawColor = engColor();
   // Displays
   if (S.songs) {
     const nm = i => S.songList[i]?.name?.slice(0, 9) || '-';
@@ -985,9 +1009,9 @@ function drawSLMain() {
     const kn = SAW_KNOBS(S.saw);
     for (let i = 0; i < 8; i++) {
       const [k, name] = kn[i];
-      sl.column(i, [name, String(Math.round(S.saw[k] * 100)), PRESETS[i][0], sawRow2Label(i)], i === S.sawPreset ? [127, 127, 127] : sawColor, Math.round(S.saw[k] * 127), i === S.sawPreset);
+      sl.column(i, [name, fmtParam(kn[i]), bank()[i][0], sawRow2Label(i)], i === S.sawPreset ? [127, 127, 127] : sawColor, Math.round(S.saw[k] * 127), i === S.sawPreset);
     }
-    sl.column(8, ['SAW-CHIP', PRESETS[S.sawPreset][0], `${NOTE_NAMES[S.key]} ${SCALES[S.scale][0]}`, S.saw.arp ? `ARP ${S.saw.bpm || 120}` : `${S.saw.bpm || 120} BPM`], sawColor);
+    sl.column(8, [ownName(), bank()[S.sawPreset]?.[0] || '', `${NOTE_NAMES[S.key]} ${SCALES[S.scale][0]}`, S.saw.arp ? `ARP ${S.saw.bpm || 120}` : `${S.saw.bpm || 120} BPM`], sawColor);
   } else {
     const knobs = S.fm?.screen?.knobs || [];
     for (let i = 0; i < 4; i++) {
@@ -1015,7 +1039,7 @@ function drawSLMain() {
   for (let i = 0; i < 16; i++) {
     let c;
     if (saw) {
-      if (i < 8) c = i === S.sawPreset ? [127, 127, 127] : dim(i < 4 ? [127, 30, 100] : [10, 127, 30], 0.25);
+      if (i < 8) c = i === S.sawPreset ? [127, 127, 127] : dim(ownEng().bank ? sawColor : i < 4 ? [127, 30, 100] : [10, 127, 30], 0.25);
       else { const on = sawRow2On(i - 8); c = on ? sawColor : dim(sawColor, 0.15); }
     } else {
       const [, kind, idx] = FM_SOFT[i];
@@ -1025,7 +1049,7 @@ function drawSLMain() {
     sl.rgb(LED.soft + i, c);
   }
   // Fader-LEDs und Buttons darunter: Spuren
-  if (saw) for (let i = 0; i < 8; i++) { sl.rgb(LED.fader + i, dim(sawColor, 0.2 + 0.8 * S.saw[SAW_FADERS[i][0]])); sl.rgb(LED.soft + 16 + i, OFF); }
+  if (saw) for (let i = 0; i < 8; i++) { sl.rgb(LED.fader + i, dim(sawColor, 0.2 + 0.8 * S.saw[sawFaders()[i][0]])); sl.rgb(LED.soft + 16 + i, OFF); }
   else drawMixerLeds();
   // Pads
   for (let p = 0; p < 16; p++) {
@@ -1073,7 +1097,7 @@ function drawMixerLeds() {
 }
 function sawRow2Label(i) {
   const p = S.saw;
-  return [p.wave ? 'CHIP' : 'SAW', p.mono ? 'MONO' : 'POLY', p.arp ? 'ARP AN' : 'ARP AUS', `OKT ${p.arpOct}`, ARP_MODES[p.arpMode].slice(0, 9), 'KEY -', 'KEY +', SCALES[S.scale][0].toUpperCase()][i];
+  return [ownEng().short, p.mono ? 'MONO' : 'POLY', p.arp ? 'ARP AN' : 'ARP AUS', `OKT ${p.arpOct}`, ARP_MODES[p.arpMode].slice(0, 9), 'KEY -', 'KEY +', SCALES[S.scale][0].toUpperCase()][i];
 }
 function sawRow2On(i) { const p = S.saw; return [p.wave, p.mono, p.arp, p.arpOct > 1, p.arpMode, 0, 0, S.scale][i]; }
 
@@ -1114,11 +1138,16 @@ function renderSawUi() {
       host.append(l);
     };
     kn.forEach(([k, n], i) => add(k, n, `Knob ${i + 1}`));
-    SAW_FADERS.forEach(([k, n], i) => add(k, n, `Fader ${i + 1}`));
+    sawFaders().forEach(([k, n], i) => add(k, n, `Fader ${i + 1}`));
+    $('presets').innerHTML = ''; // Presets der Engine (Supersaw/8-Bit, KRISTALL oder VOX)
+    bank().forEach(([n], i) => {
+      const b = document.createElement('button'); b.textContent = n; b.dataset.preset = i;
+      b.onclick = () => start().then(() => loadPreset(i)); $('presets').append(b);
+    });
   }
   for (const inp of host.querySelectorAll('input')) inp.value = p[inp.dataset.k];
   document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('on', +b.dataset.preset === S.sawPreset));
-  $('saw-wave').textContent = p.wave ? 'Welle: 8-Bit' : 'Welle: Supersaw';
+  $('saw-wave').textContent = 'Engine: ' + ownEng().name; $('saw-wave').title = ownEng().info || 'Klick = nächste Engine';
   $('saw-mono').textContent = p.mono ? 'Mono' : 'Poly';
   $('saw-arp').textContent = p.arp ? `Arp an (${ARP_MODES[p.arpMode]}, ${p.arpOct} Okt.)` : 'Arp aus';
   $('saw-arp').classList.toggle('on', !!p.arp);
@@ -1155,7 +1184,7 @@ function renderMap() {
     $('map').innerHTML = [
       ['Klang-Menü', 'ist offen: die Displays zeigen Kästen statt Knobs'],
       ['Soft-Reihe 1 (obere Kästen)', MENU_ITEMS.map(x => x.name).join(' · ') + ' – Firmware laden bzw. SAW·CHIP'],
-      ['Soft-Reihe 2 (untere Kästen)', 'Engine der gewählten Spur (FM1 OPEN: DX7 · 303 · 808 · PSG · PLUCK · SAMPLER, JANGADA: 13 Engines). Screen ▲▼ blättert'],
+      ['Soft-Reihe 2 (untere Kästen)', 'Engine der gewählten Spur (FM1 OPEN: DX7 · 303 · 808 · PSG · PLUCK · SAMPLER, JANGADA: 13 Engines, SAW·CHIP: ' + ENGINES.map(e => e.name).join(' · ') + '). Screen ▲▼ blättert'],
       ['Pads', 'alle Engines auf einmal (gleiche Farben wie die Kästen)'],
       ['Buttons unter Fadern · Track ◀ ▶', 'Spur wählen'],
       ['Scene ▲ · Scene ▼', 'Menü schließen · SAW·CHIP'],
@@ -1182,9 +1211,9 @@ function renderMap() {
     ['Shift + Knob 8', 'Master'],
   ] : saw ? [
     ['Knobs 1-8', SAW_KNOBS(S.saw).map(x => x[1]).join(' · ')],
-    ['Fader 1-8', SAW_FADERS.map(x => x[1]).join(' · ')],
-    ['Soft-Reihe 1', PRESETS.map(x => x[0]).join(' · ') + ' (Presets)'],
-    ['Soft-Reihe 2', SAW_ROW2.join(' · ')],
+    ['Fader 1-8', sawFaders().map(x => x[1]).join(' · ')],
+    ['Soft-Reihe 1', bank().map(x => x[0]).join(' · ') + ' (Presets)'],
+    ['Soft-Reihe 2', SAW_ROW2.join(' · ') + ' (ENGINE: ' + ENGINES.map(e => e.name).join(' → ') + ')'],
     ['Pads', 'Akkorde der Tonart: oben Dreiklänge I–VII + I, unten Vierklänge mit Bass'],
     ['Track ◀ ▶', 'Tonart wechseln'],
     ['Buttons unter Fadern', 'Mute der FM-1-Spuren (Shift: Solo)'],
@@ -1323,8 +1352,8 @@ async function loadFactory(i) {
 }
 $('start').onclick = () => start();
 $('quick-chip').onclick = async () => { await start(); setMode('fm1'); await loadFactory(demoIndex('CHIP PARADE')); if (!playing()) tapButton(BTN.play); };
-$('quick-saw').onclick = async () => { await start(); setMode('saw'); loadPreset(0); say('Supersaw bereit: Pads spielen Akkorde, Tasten spielen Melodie.'); };
-$('quick-sawchip').onclick = async () => { await start(); S.layer = true; store.set('layer', true); setMode('saw'); loadPreset(5); await loadFactory(demoIndex('NIGHT DRIVE')); if (!playing()) tapButton(BTN.play); say('8-Bit-Arp über dem FM-1-Demo – halte Pads oder Akkorde!'); };
+$('quick-saw').onclick = async () => { await start(); setMode('saw'); loadPreset(0, PRESETS); say('Supersaw bereit: Pads spielen Akkorde, Tasten spielen Melodie.'); };
+$('quick-sawchip').onclick = async () => { await start(); S.layer = true; store.set('layer', true); setMode('saw'); loadPreset(5, PRESETS); await loadFactory(demoIndex('NIGHT DRIVE')); if (!playing()) tapButton(BTN.play); say('8-Bit-Arp über dem FM-1-Demo – halte Pads oder Akkorde!'); };
 $('factory-load').onclick = () => start().then(() => loadFactory(+$('factory').value));
 $('fm-play').onclick = () => start().then(() => tapButton(BTN.play));
 $('mode-fm1').onclick = () => setMode('fm1');
@@ -1338,14 +1367,10 @@ $('firmware').onchange = e => start().then(() => loadFirmware(e.target.value)).t
 $('mode-saw').onclick = () => setMode('saw');
 $('layer').onclick = () => { S.layer = !S.layer; store.set('layer', S.layer); refreshAll(); };
 $('panic').onclick = () => panic();
-$('saw-wave').onclick = () => setSaw('wave', 1 - S.saw.wave);
+$('saw-wave').onclick = () => setEngine(S.saw.wave + 1);
 $('saw-mono').onclick = () => setSaw('mono', 1 - S.saw.mono);
 $('saw-arp').onclick = () => setSaw('arp', 1 - S.saw.arp);
 $('saw-key').onclick = () => { S.key = (S.key + 1) % 12; store.set('key', S.key); refreshAll(); };
-PRESETS.forEach(([n], i) => {
-  const b = document.createElement('button'); b.textContent = n; b.dataset.preset = i;
-  b.onclick = () => start().then(() => loadPreset(i)); $('presets').append(b);
-});
 // FM-1-Panel am Bildschirm (für Maus): Buttons halten, Regler per Mausrad/Klick
 for (const [name, idx] of Object.entries(BTN)) {
   if (name === 'play') continue;
@@ -1361,4 +1386,4 @@ for (const [name, idx] of Object.entries(ENC)) {
 }
 renderSawUi();
 // Für Tests im Headless-Browser
-window.__musiktool = { S, sl, fx, noteOn, noteOff, start, setMode, loadPreset, fm, chordFor };
+window.__musiktool = { S, sl, fx, noteOn, noteOff, start, setMode, loadPreset, setEngine, fm, chordFor };
