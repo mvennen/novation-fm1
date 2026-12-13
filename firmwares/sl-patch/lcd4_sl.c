@@ -53,3 +53,37 @@ __attribute__((used, visibility("default"))) void web_midi_in(int s, int a, int 
 /* Song-Speicher: das Projekt in den Objekt-Speicher schreiben bzw. von dort laden */
 __attribute__((used, visibility("default"))) int sl_snap(void) { project_dirty(PD_ALL); return project_save(); }
 __attribute__((used, visibility("default"))) int sl_restore(void) { return project_load(); }
+/* Mixer und Spurwahl fürs SL MkIII, dieselbe Schnittstelle wie Felucca, Melodee und X0X:
+ * Spur 1 = Drums, 2-4 die Synth-Spuren; LCD-4 kennt kein Solo, es wird mit den Mutes nachgebildet */
+#define SL_EXPORT __attribute__((used, visibility("default")))
+SL_EXPORT int sl_track(void) { return (int)proj.track; }
+SL_EXPORT int sl_ntracks(void) { return EN_NTRACK; }
+SL_EXPORT void sl_track_set(int t) { if (t >= 0 && t < EN_NTRACK && t != proj.track) set_track(t); }
+static uint32_t slx_solo;
+SL_EXPORT int sl_mix_get(int t)
+{
+    int lo, hi;
+    if (t < 0 || t >= EN_NTRACK) return -1;
+    knob_range(K_LVL | t, &lo, &hi);
+    return (hi > lo ? (knob_get(K_LVL | t) - lo) * 127 / (hi - lo) : 0) | ((en_cfg.mute >> t) & 1u ? 256 : 0) | ((slx_solo >> t) & 1u ? 512 : 0);
+}
+SL_EXPORT void sl_mix_level(int t, int v)
+{
+    int lo, hi;
+    if (t < 0 || t >= EN_NTRACK) return;
+    knob_range(K_LVL | t, &lo, &hi);
+    knob_set(K_LVL | t, lo + (v * (hi - lo) + 63) / 127);
+    mark_cfg();
+}
+SL_EXPORT void sl_mix_mute(int t) { if (t >= 0 && t < EN_NTRACK) { slx_solo = 0; en_cfg.mute ^= (uint8_t)(1u << t); mark_cfg(); } }
+SL_EXPORT void sl_mix_solo(int t)
+{
+    int p;
+    if (t < 0 || t >= EN_NTRACK) return;
+    slx_solo ^= 1u << t;
+    for (p = 0; p < EN_NTRACK; p++) {
+        uint32_t m = slx_solo && !((slx_solo >> p) & 1u);
+        en_cfg.mute = (uint8_t)(m ? en_cfg.mute | 1u << p : en_cfg.mute & ~(1u << p));
+    }
+    mark_cfg();
+}
