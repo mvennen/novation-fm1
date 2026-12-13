@@ -66,7 +66,7 @@ const S = {
   master: 1023,
   fm: null,          // letzter Frame der FM-1-Engine
   held: new Map(),   // gehaltene Tasten (Note -> Ziel)
-  pedal: false, sustained: new Set(),
+  pedal: false, sustained: new Map(), // per Pedal gehaltene Noten: Note -> Ziele (mit Kanal)
   padNotes: new Map(),
 };
 let ctx, fmNode, sawNode, fx = {}, audioReady = false, reqId = 0;
@@ -384,7 +384,7 @@ function menuCC(cc, value) {
       S.menuPage = Math.max(0, Math.min(pages - 1, S.menuPage + (cc === CC.screenUp ? -1 : 1)));
       refreshSL(); return true;
     }
-    case CC.trackLeft: case CC.trackRight: if (down) control(2, ENC.select, cc === CC.trackLeft ? -1 : 1); return true;
+    case CC.trackLeft: case CC.trackRight: if (down) trackStep(cc === CC.trackLeft ? -1 : 1); return true;
     case CC.duplicate: case CC.grid: case CC.padsUp: case CC.padsDown: return true;
   }
   return false;
@@ -552,6 +552,8 @@ function loadPreset(i) {
 }
 
 // ---------------- Noten-Routing ----------------
+// Spur wechseln: Felucca und Melodee wählen die Spur mit ALGORITHM (SELECT ist dort Tempo bzw. Seite)
+const trackStep = d => control(2, ['felucca', 'melodee'].includes(S.firmware) ? ENC.algorithm : ENC.select, d);
 const fmChannel = () => { if (isJg()) return S.jg.state?.sel ?? 0; const t = S.fm ? S.fm.state[0] : 0; return t === 7 ? 9 : t; };
 function targets() { return S.layer ? ['fm1', 'saw'] : [S.mode]; }
 function noteOn(note, vel, from = 'keys') {
@@ -566,10 +568,10 @@ function noteOn(note, vel, from = 'keys') {
   }
   keyLeds();
 }
-function noteOff(note, from = 'keys') {
-  const k = note + ':' + from, tg = S.held.get(k) || targets();
+function noteOff(note, from = 'keys', sustainedTg) {
+  const k = note + ':' + from, tg = sustainedTg || S.held.get(k) || targets();
   S.held.delete(k);
-  if (S.pedal && from === 'keys') { S.sustained.add(note); keyLeds(); return; }
+  if (S.pedal && from === 'keys') { S.sustained.set(note, tg); keyLeds(); return; }
   for (const t of tg) {
     if (t === 'fm1') fmFire('midi', { data: new Uint8Array([0x80 | (tg.ch ?? fmChannel()), note, 0]) });
     else sawNode?.port.postMessage({ type: 'off', note });
@@ -580,8 +582,10 @@ function pedal(down) {
   S.pedal = down;
   if (targets().includes('fm1')) fmFire('midi', { data: new Uint8Array([0xB0 | fmChannel(), 64, down ? 127 : 0]) });
   if (!down) {
-    for (const n of S.sustained) if (![...S.held.keys()].some(k => k.startsWith(n + ':'))) sawNode?.port.postMessage({ type: 'off', note: n });
-    S.sustained.clear(); keyLeds();
+    // Pedal los: gehaltene Noten beenden, auch in den Engines (nicht jede Firmware wertet CC 64 aus)
+    const sus = [...S.sustained]; S.sustained.clear();
+    for (const [n, tg] of sus) if (![...S.held.keys()].some(k => k.startsWith(n + ':'))) noteOff(n, 'pedal', tg);
+    keyLeds();
   }
 }
 function panic() {
@@ -656,8 +660,7 @@ sl.addEventListener('cc', e => {
     case CC.trackLeft: case CC.trackRight: {
       const d = cc === CC.trackLeft ? -1 : 1;
       if (S.mode === 'saw') { S.key = (S.key + d + 12) % 12; store.set('key', S.key); sl.notify('TONART', NOTE_NAMES[S.key] + ' ' + SCALES[S.scale][0]); return refreshAll(); }
-      // Felucca und Melodee wählen die Spur mit ALGORITHM (SELECT ist dort Tempo bzw. Seite)
-      return control(2, ['felucca', 'melodee'].includes(S.firmware) ? ENC.algorithm : ENC.select, d);
+      return trackStep(d);
     }
     case CC.screenUp: case CC.screenDown: {
       const n = allExtras().length;
@@ -1021,7 +1024,7 @@ function sawRow2On(i) { const p = S.saw; return [p.wave, p.mono, p.arp, p.arpOct
 const KEY_COL = { held: 3, root: 45, scale: 47, fm: 21 };
 function keyLeds() {
   if (!sl.connected) return;
-  const held = new Set([...S.held.keys()].map(k => parseInt(k, 10)).concat([...S.sustained]));
+  const held = new Set([...S.held.keys()].map(k => parseInt(k, 10)).concat([...S.sustained.keys()]));
   const sc = SCALES[S.scale][1];
   for (let n = sl.lowestKey; n <= sl.lowestKey + 60; n++) {
     let c = 0;
