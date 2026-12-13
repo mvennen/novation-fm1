@@ -1,1 +1,74 @@
-# novation-fm1
+# FM-1 + SAW·CHIP am Novation SL MkIII
+
+Diese Seite lässt die **originale Klang-Engine des M-VAVE FM-1** im Browser laufen
+(offizielle Open-Source-Firmware *FM1 Open V14*, nach WebAssembly kompiliert) und ergänzt
+**SAW·CHIP**, einen eigenen Synth mit 7-fach-Supersaw, NES-artigem 8-Bit-Puls, Bitcrusher,
+Arpeggiator und Akkord-Pads. Alles wird vom SL MkIII im InControl-Modus gesteuert.
+Es braucht nur Chrome, sonst keine Software.
+
+## Benutzen
+1. `index.html` in Chrome öffnen (GitHub Pages oder `python3 -m http.server` im Ordner).
+2. Die Seite startet von selbst und verbindet das SL MkIII (beim ersten Mal fragt Chrome nach MIDI-Zugriff). Chrome gibt den Ton erst nach einer ersten Eingabe frei: einmal eine Taste am Laptop drücken. Am SL MkIII die Taste **InControl** einschalten. Danach geht alles am Keyboard; das mittlere Display zeigt Spur, Seite und Projekt.
+3. Einen Schnellstart wählen: *8-Bit-Demo*, *Supersaw spielen* oder *8-Bit-Arp + FM-1-Groove*.
+
+Die Seite zeigt ein virtuelles SL MkIII, das live spiegelt, was auf Displays und LEDs steht.
+Man kann es auch mit der Maus bedienen. Die Projekte des FM-1 (16 Speicherplätze, Samples,
+DX7-Bibliothek) werden im Browser gespeichert (IndexedDB).
+
+## Firmwares
+Wählbar über das Menü auf der Seite oder am Keyboard mit **Shift + Scene ▲**:
+- **FM1 OPEN**: die Original-Firmware V14, voll gemappt (Displays zeigen alle Parameter, Song-Speicher, Demos).
+- **FELUCCA**: 9 Engines, z. B. Analog, 4-OP-FM, LOFI-Chiptune und Granular.
+- **MELODEE**: Prophet-5, Casio CZ-1, DX7 und SID-Chip (C64).
+- **X0X**: zwei TB-303, TR-909, TR-808 und Breakbeats.
+- **JANGADA**: 13 Engines mit 4 Spuren, u. a. SUPER SAW (Analog) und LOFI (8-Bit), voll gemappt mit Parameternamen auf den SL-Displays.
+- **LCD-4**: NES-/Gameboy-Leads, Juno, 303 und Drums, mit Game-&-Watch-Bildschirm.
+
+**Jangada am SL:** Soft-Reihe 1 wählt die Seite (OSZ/FILTER, ENGINE 2, HÜLLE, LFO, ARP, SKALA, FX, MOD), die 8 Knobs regeln deren Parameter.
+Soft-Reihe 2: ENG−, ENG+, PRESET−, PRESET+, OCT−, OCT+, PLAY, PANIC. Pads = 16 Presets der Engine (Pads ▲▼ blättern).
+Fader 1–4 = Spur-Lautstärke, 5–7 = BPM, Delay, Reverb, 8 = Master. Fader-Buttons 1–4 = Spuren stumm.
+
+Bei den Community-Firmwares steuert das SL MkIII das FM-1-Panel: Knobs, Buttons, Pads als Tasten bzw. Schritte, Fader 8 als Master, Tastatur per MIDI (X0X und LCD-4: über die Panel-Tasten).
+Die SL-Displays zeigen bei allen Firmwares, was die Knobs 1–4 gerade regeln (Name, Wert, Balken), und im Mitteldisplay Engine und Seite.
+Dafür sind die Community-Firmwares mit einem kleinen Zusatz-Export neu gebaut (siehe `firmwares/sl-patch/`).
+Felucca speichert seine Projekte im Browser.
+Knobs 5–8 regeln bei den Community-Firmwares die nächste Seite derselben Familie (z. B. ENV DEST neben ENV), so hat man 8 Parameter auf einmal.
+X0X und LCD-4 spielen über die ganze Tastatur mit Anschlag: die Noten gehen an die gewählte Spur (Drums nach General MIDI, C1 = Bassdrum).
+
+## Belegung
+| SL MkIII | FM-1-Modus (Scene ▲) | SAW·CHIP-Modus (Scene ▼) |
+|---|---|---|
+| Knobs 1–4 | K1–K4 des FM-1 (Funktion steht im Display) | Detune/Duty, Mix/Crush, Cutoff, Reso |
+| Knobs 5–8 | Zusatz-Parameter der aktuellen FM-1-Seite (z. B. ALGORITHM, FEEDBACK, VOICE MODE, LFO WAVE), sonst SELECT, ALGORITHM, PRESETS, MASTER; Shift + Knob 8 = Master | Attack, Release, Filter-Env, Arp-Rate |
+| Fader 1–8 | Lautstärke Spur 1–8 | Volume, Sub, Decay, Sustain, Glide, Vibrato, Delay, Reverb |
+| Buttons unter Fadern | Mute (Shift: Solo) Spur 1–8 | – |
+| Soft-Reihe 1 | HOME FX SEL ENV LFO EDIT GLO SAVE | 8 Presets |
+| Soft-Reihe 2 | ARP SEQ OCT− OCT+ MONO POLY PITCH GLOBAL | Welle, Mono, Arp, Arp-Oktaven, Arp-Modus, Tonart −/+, Dur/Moll |
+| Pads | Bank A: 16 Schritte/Noten · Bank B: OP1–6, Tap, Panic, Spur 1–8 | Akkorde der Tonart (oben Dreiklänge, unten Vierklänge mit Bass) |
+| Track ◀ ▶ | Spur wählen | Tonart |
+| Screen ▲▼ | weitere Zusatz-Parameter blättern (sonst ALGORITHM) | – |
+| ◀◀ ▶▶ | Projekt zurück/vor; mit Shift: 16 Demo-Songs laden | dito |
+| Play / Stop / Record / Loop | Sequencer, REC, Tap-Tempo | |
+| Shift + Record | WAV-Aufnahme starten/stoppen (Datei wird heruntergeladen und unter „Aufnahmen“ gelistet) | dito |
+| Shift + Loop | MIDI-Clock an alle anderen MIDI-Ausgänge (z. B. DIN-Out des SL) an/aus | dito |
+| Shift halten | Hilfe: die Displays zeigen, was Shift + Taste macht | dito |
+| Grid | Pad-Bank wechseln; bei Jangada: Pads = 16 Steps (Pad schaltet den Step mit der zuletzt gespielten Note) | |
+| Options | Layer: Tastatur spielt beide Engines | |
+| Clear | Panic | |
+| Duplicate | Song-Speicher: Pad = Song laden, Shift + Pad = Song speichern (16 Plätze, bei jeder Firmware das ganze Projekt + SAW·CHIP-Sound + Tonart; ein Song lädt seine Firmware mit) | |
+
+Die Tastatur spielt die ausgewählte FM-1-Spur (Kanal wird automatisch umgesetzt) oder SAW·CHIP.
+Arpeggiator und Delay von SAW·CHIP laufen im Tempo des FM-1.
+
+## Bauen
+`fm1.wasm` ist fertig gebaut eingecheckt. Neu bauen (Linux/macOS, WASI SDK 27):
+```
+WASI_SDK=/pfad/zu/wasi-sdk-27.0 ./build.sh
+```
+
+## Lizenz
+Die FM-1-Teile (`vendor/fm1_open/`, `fm1-worklet.js`, `src/sl_bridge.c`, `fm1.wasm`) stehen unter
+GPLv3 mit der FM1-SDK-Linking-Ausnahme von M-VAVE (`vendor/fm1_open/LICENSE.md`, `COPYING-GPL-3.txt`);
+Drittkomponenten (MSFA/Dexed, Open303, DaisySP, emu2149 …) siehe `vendor/fm1_open/THIRD_PARTY.md`.
+Quelle: https://github.com/m-vave/fm1_open, Commit 4c7496daac04a95ff10d1afdcc8f9ead2dbabc41.
+Der proprietäre Binär-SDK-Teil von M-VAVE ist nicht enthalten und wird für die Browser-Version nicht gebraucht.

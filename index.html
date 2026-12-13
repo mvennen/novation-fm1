@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FM-1 + SAW·CHIP am SL MkIII</title>
+<link rel="stylesheet" href="fm1.css">
+</head>
+<body>
+<header>
+  <h1>FM-1 <span>+</span> SAW·CHIP</h1>
+  <p class="sub">Die Original-Engine des M-VAVE FM-1 (Open-Source-Firmware) und ein Supersaw-/8-Bit-Synth – gesteuert vom Novation SL MkIII.</p>
+  <div class="bar">
+    <button id="start" class="big">⏻ Start</button>
+    <span id="midi-status">Noch nicht verbunden</span>
+    <span id="status">Klicke auf Start (Chrome fragt einmal nach MIDI-Zugriff).</span>
+    <canvas id="meter" width="240" height="40"></canvas>
+  </div>
+  <div class="quick">
+    <button id="quick-chip">👾 8-Bit-Demo abspielen</button>
+    <button id="quick-saw">🌅 Supersaw spielen</button>
+    <button id="quick-sawchip">⚡ 8-Bit-Arp + FM-1-Groove</button>
+    <button id="panic" class="ghost">Panic</button>
+  </div>
+</header>
+
+<main>
+  <section class="card fm" id="fm-card">
+    <div class="head">
+      <h2>FM-1 <small>Original-Engine · 8 Spuren · DX7 / 303 / 808 / PSG / Pluck / Sampler</small></h2>
+      <button id="mode-fm1" class="mode">Regler steuern FM-1</button>
+    </div>
+    <div class="row fwrow"><label>Firmware <select id="firmware"></select></label><span id="firmware-desc"></span></div>
+    <div class="fm-body">
+      <div class="lcd-wrap"><canvas id="lcd" width="240" height="240"></canvas></div>
+      <div class="fm-side">
+        <div class="row"><button id="fm-play" class="play">▶ Play</button><b id="fm-project"></b></div>
+        <div id="fm-knobs" class="knobs"></div>
+        <div id="tracks" class="tracks"></div>
+        <div class="row"><select id="factory"><option>– Demos nach Start –</option></select><button id="factory-load">Demo laden</button></div>
+        <div class="songs-head"><b>Meine Songs</b> <small>Klick = laden · Shift+Klick = speichern · am Keyboard: Duplicate, dann Pad / Shift+Pad</small></div>
+        <div id="songs" class="songs"></div>
+        <h3>Aufnahmen</h3>
+        <div id="recordings" class="recordings"></div>
+        <details><summary>FM-1-Panel mit der Maus</summary>
+          <div id="fm-buttons" class="panel"></div>
+          <div id="fm-encoders" class="panel"></div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="card saw">
+    <div class="head">
+      <h2>SAW·CHIP <small>7-fach-Supersaw · NES-Puls mit Bitcrusher · Arpeggiator · Akkord-Pads</small></h2>
+      <button id="mode-saw" class="mode">Regler steuern SAW·CHIP</button>
+    </div>
+    <div id="presets" class="presets"></div>
+    <div class="row">
+      <button id="saw-wave"></button><button id="saw-mono"></button><button id="saw-arp"></button><button id="saw-key"></button>
+      <button id="layer"></button>
+    </div>
+    <div id="saw-params" class="params"></div>
+  </section>
+
+  <section class="card map">
+    <h2>Dein SL MkIII <small>zeigt live, was auf Displays und LEDs steht – und ist mit der Maus bedienbar</small></h2>
+    <div id="vsl" class="vsl"></div>
+    <h2 style="margin-top:14px">Belegung <small>ändert sich mit dem Modus</small></h2>
+    <table id="map"></table>
+    <p class="hint">Keine Hardware zur Hand? Die Computertastatur spielt mit: <kbd>A W S E D F T G Z H U J K</kbd>, Oktave mit <kbd>Y</kbd>/<kbd>X</kbd>, Leertaste = Play.
+    Das SL MkIII muss im InControl-Modus sein (Taste „InControl“ leuchtet), damit Regler, Displays und LEDs gemappt sind.</p>
+  </section>
+</main>
+
+<footer>
+  FM-1-Engine: <a href="https://github.com/m-vave/fm1_open">M-VAVE FM1 Open V14</a>, GPLv3 mit SDK-Linking-Ausnahme – Quellcode und Lizenzen in <a href="https://github.com/mvennen/music-tool/tree/main/fm1">fm1/</a> (<a href="vendor/fm1_open/THIRD_PARTY.md">Drittanbieter-Hinweise</a>, <a href="COPYING-GPL-3.txt">GPL-3.0</a>).
+  Kein offizielles Produkt von M-VAVE oder Novation.
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

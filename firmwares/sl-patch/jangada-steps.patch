@@ -1,0 +1,29 @@
+diff --git a/web/studio/engine.c b/web/studio/engine.c
+index 0da04ac..dedf407 100644
+--- a/web/studio/engine.c
++++ b/web/studio/engine.c
+@@ -285,3 +285,24 @@ static const struct { const char *name; uint16_t id; } IDS[] = {
+ };
+ API const char *st_id_name(uint32_t k) { return k < sizeof IDS / sizeof IDS[0] ? IDS[k].name : 0; }
+ API uint32_t st_id(uint32_t k) { return k < sizeof IDS / sizeof IDS[0] ? IDS[k].id : 0; }
++
++/* musiktool (SL MkIII): die 16 Pads als Steps. Ein Pad schaltet den Step mit der zuletzt gespielten Note */
++API void st_step_set(uint32_t i, uint32_t s, uint32_t note, uint32_t on)
++{
++    track_t *t = trk_at(i);
++    step_t *st;
++    if (s >= NSTEP)
++        return;
++    st = &t->step[s];
++    if (on) {
++        st->note[0] = (uint8_t)(note & 127u);
++        st->n = 1;
++        st->time = ST_NOTE;
++        st->vel = 100;
++        st->flags = 0;
++    } else {
++        st->n = 0;
++        st->time = ST_REST;
++    }
++}
++API uint32_t st_step_note(uint32_t i, uint32_t s) { return s < NSTEP ? trk_at(i)->step[s].note[0] : 0; }
