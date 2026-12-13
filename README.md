@@ -33,7 +33,7 @@ Die SL-Displays zeigen bei allen Firmwares, was die Knobs 1–4 gerade regeln (N
 Dafür sind die Community-Firmwares mit einem kleinen Zusatz-Export neu gebaut (siehe `firmwares/sl-patch/`).
 Felucca speichert seine Projekte im Browser.
 Knobs 5–8 regeln bei den Community-Firmwares die nächste Seite derselben Familie (z. B. ENV DEST neben ENV), so hat man 8 Parameter auf einmal.
-X0X und LCD-4 spielen über die ganze Tastatur mit Anschlag: die Noten gehen an die gewählte Spur (Drums nach General MIDI, C1 = Bassdrum).
+Anschlagdynamik wirkt bei allen Engines (bei Melodees Prophet-5 kaum, wie beim Original ohne Anschlag). X0X und LCD-4 spielen über die ganze Tastatur mit Anschlag: die Noten gehen an die gewählte Spur (Drums nach General MIDI, C1 = Bassdrum).
 
 ## Belegung
 | SL MkIII | FM-1-Modus (Scene ▲) | SAW·CHIP-Modus (Scene ▼) |

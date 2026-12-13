@@ -1,0 +1,67 @@
+diff --git a/firmware/src/app/ui.c b/firmware/src/app/ui.c
+index 76cdd28..8b2ce51 100644
+--- a/firmware/src/app/ui.c
++++ b/firmware/src/app/ui.c
+@@ -757,9 +757,9 @@ static void midi_in(void)
+                 int p;
+                 for (p = 0; p < EN_NPART; p++)
+                     if (GM_PART[p] == n && on)
+-                        en_hit(p, v > 100);
++                        en_hit(p, (int)v);   /* musiktool: der Anschlag */
+             } else {
+-                en_note((int)ch, (int)n, on, v > 100);
++                en_note((int)ch, (int)n, on, on ? (int)v : 0);   /* musiktool: der Anschlag */
+             }
+         }
+     }
+diff --git a/firmware/src/dsp/lcd4.c b/firmware/src/dsp/lcd4.c
+index b3cc84d..d29ae04 100644
+--- a/firmware/src/dsp/lcd4.c
++++ b/firmware/src/dsp/lcd4.c
+@@ -284,7 +284,7 @@ static void post(uint32_t c, int a, int b)
+ void en_play(int on) { post(C_PLAY, on, 0); }
+ void en_pattern(int p) { post(C_PATTERN, p, 0); }
+ void en_chain_restart(void) { post(C_CHAIN, 0, 0); }
+-void en_note(int trk, int note, int on, int acc) { post(C_NOTE, trk, (note & 0x7F) | (on ? 0x80 : 0) | (acc ? 0x100 : 0)); }
++void en_note(int trk, int note, int on, int acc) { post(C_NOTE, trk, (note & 0x7F) | (on ? 0x80 : 0) | ((acc == 1 || acc > 100) ? 0x100 : 0) | (acc > 1 ? (acc & 0x7F) << 9 : 0)); }   /* musiktool: acc > 1 = MIDI-Anschlag */
+ void en_hit(int part, int acc) { post(C_HIT, part, acc); }
+ void en_rec(int on) { post(C_REC, on, 0); }
+ void en_fx(int fx) { post(C_FX, fx, 0); }
+@@ -664,11 +664,13 @@ static void mark_skip(int s, int trk_bit, int part_bit)
+         skip_drum |= (uint16_t)(1u << part_bit);
+ }
+ 
++static int live_vel;   /* musiktool: Anschlag der MIDI-Note (1..127), 0 = wie bisher */
++#define LIVE_V(acc, lo) (live_vel ? 0.25f + 0.75f * (float)live_vel / 127.0f : ((acc) ? 1.0f : (lo)))
+ static void live_hit(int part, int acc)
+ {
+     if (part < 0 || part >= EN_NPART)
+         return;
+-    hit(part, acc ? 1.0f : 0.72f, 0, 0);
++    hit(part, LIVE_V(acc, 0.72f), 0, 0);
+     if (en_recording && en_playing) {
+         en_pat_t *p = &en_pat[en_pat_now % EN_NPAT];
+         int s = rec_step();
+@@ -697,9 +699,9 @@ static void live_note(int t, int note, int on, int acc)
+             int ns[8], k;
+             for (k = 0; k < T->held_n && k < 4; k++)
+                 ns[k] = en_transpose(t + 1, T->held[k]);
+-            arp_start(t, ns, k, acc ? 1.0f : 0.8f, acc, -1, 0);
++            arp_start(t, ns, k, LIVE_V(acc, 0.8f), acc, -1, 0);
+         } else {
+-            syn_note_on(t, snd_note, acc ? 1.0f : 0.8f, acc, -1, 0);
++            syn_note_on(t, snd_note, LIVE_V(acc, 0.8f), acc, -1, 0);
+         }
+         en_trk_on[t + 1]++;
+         en_trk_note[t + 1] = (uint8_t)snd_note;
+@@ -863,8 +865,8 @@ static void drain(void)
+             else
+                 en_pat_now = (uint8_t)((en_cfg.chain_n ? en_cfg.chain[0] : en_cfg.pat) % EN_NPAT);
+             break;
+-        case C_NOTE: live_note(a - 1, b & 0x7F, (b & 0x80) != 0, (b & 0x100) != 0); break;
+-        case C_HIT: live_hit(a, b); break;
++        case C_NOTE: live_vel = (b >> 9) & 0x7F; live_note(a - 1, b & 0x7F, (b & 0x80) != 0, (b & 0x100) != 0); live_vel = 0; break;
++        case C_HIT: live_vel = b > 1 ? b : 0; live_hit(a, b == 1 || b > 100); live_vel = 0; break;
+         case C_REC: en_recording = (uint8_t)(a != 0); break;
+         case C_FX: fx_live = a <= EN_NFX ? a : 0; break;
+         case C_KNOB: knob_rec(a, b); break;

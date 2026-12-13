@@ -3,7 +3,7 @@
 Diese `.wasm`-Dateien sind Browser-Emulator-Builds der jeweiligen Projekte und laufen in `../alt-worklet.js` (Jangada in
 `../jangada-worklet.js`). Felucca, Melodee, X0X und LCD-4 sind selbst gebaut, aus denselben Quell-Commits wie die
 `gh-pages`-Builds, mit einer kleinen Ergänzung: dem Export `sl_labels()`, der Reglernamen, Werte und Seite für die SL-Displays
-liefert. Patch und Build-Skript liegen in `sl-patch/` (Emscripten 7.0.5). Alle stehen unter **GPL-3.0**, siehe `../COPYING-GPL-3.txt`.
+liefert. LCD-4 zusätzlich mit stufenlosem Anschlag statt nur Akzent (`sl-patch/lcd4-velocity.patch`). Patch und Build-Skript liegen in `sl-patch/` (Emscripten 7.0.5). Alle stehen unter **GPL-3.0**, siehe `../COPYING-GPL-3.txt`.
 Der vollständige Quellcode liegt in den verlinkten Repositories. Die Engines bringen eigene Lizenzen mit (MIT, MPL-2.0 u. a.),
 siehe die LICENSE-/CREDITS-Dateien dort.
 
