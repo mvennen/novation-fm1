@@ -614,11 +614,11 @@ const rel = v => (v < 64 ? v : v - 128);
 sl.addEventListener('cc', e => {
   const { cc, value } = e.detail, down = value > 0;
   if (cc === CC.shift) { S.shift = down; return refreshSL(); }
-  if (S.menu && menuCC(cc, value)) return;
   if (cc >= CC.knob && cc < CC.knob + 8) return knob(cc - CC.knob, rel(value));
   if (cc >= CC.fader && cc < CC.fader + 8) return fader(cc - CC.fader, value);
   if (cc >= CC.soft && cc < CC.soft + 24) return soft(cc - CC.soft, down);
   if (!down && ![CC.play, CC.record].includes(cc)) return;
+  if (S.menu && menuCC(cc, value)) return;
   switch (cc) {
     case CC.sceneTop: return S.shift || S.mode === 'fm1' ? toggleMenu(true) : setMode('fm1');
     case CC.sceneBottom: return setMode('saw');
@@ -689,6 +689,7 @@ function fader(i, v) {
   bridge('sl_track_volume', i, v);
 }
 function soft(i, down) {
+  if (S.menu) return menuCC(CC.soft + i, down ? 127 : 0);
   if (isJg() && (S.mode !== 'saw' || i >= 16)) return jgSoft(i, down);
   if (i >= 16) { // Buttons unter den Fadern: Mute (mit Shift: Solo)
     if (down) bridge('sl_mix_toggle', i - 16, S.shift ? 1 : 0);
