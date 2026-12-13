@@ -3,7 +3,8 @@
 Diese Seite lässt die **originale Klang-Engine des M-VAVE FM-1** im Browser laufen
 (offizielle Open-Source-Firmware *FM1 Open V14*, nach WebAssembly kompiliert) und ergänzt
 **SAW·CHIP**, einen eigenen Synth mit 7-fach-Supersaw, NES-artigem 8-Bit-Puls, Bitcrusher,
-Arpeggiator und Akkord-Pads. Alles wird vom SL MkIII im InControl-Modus gesteuert.
+Arpeggiator und Akkord-Pads. Dazu kommen in SAW·CHIP zwei weitere eigene Engines: **KRISTALL** (Modal-Synthese:
+Marimba, Glocken, Klangschalen, Glasharfe) und **VOX** (Formant-Chor, der Vokale singt). Alles wird vom SL MkIII im InControl-Modus gesteuert.
 Es braucht nur Chrome, sonst keine Software.
 
 ## Benutzen
@@ -40,7 +41,7 @@ Anschlagdynamik wirkt bei allen Engines (bei Melodees Prophet-5 kaum, wie beim O
 wechseln dann ins Box-Layout mit drei farbigen Kästen:
 - **Obere/mittlere Kästen = Soft-Reihe 1:** FM1 OPEN · FELUCCA · MELODEE · JANGADA · LCD-4 · X0X · SAW-CHIP · FERTIG. Gefüllt = aktiv.
 - **Untere Kästen = Soft-Reihe 2:** die Engine der gewählten Spur. FM1 OPEN: DX7, 303, 808, PSG, PLUCK, SAMPLER.
-  JANGADA: 13 Engines (Screen ▲▼ blättert zur zweiten Reihe). Felucca, Melodee, X0X und LCD-4 wählen ihre Engine in der Firmware selbst, das Menü zeigt sie nur an.
+  JANGADA: 13 Engines (Screen ▲▼ blättert zur zweiten Reihe). SAW-CHIP: SUPERSAW, 8-BIT, KRISTALL, VOX (das Menü bleibt nach der Wahl von SAW-CHIP offen). Felucca, Melodee, X0X und LCD-4 wählen ihre Engine in der Firmware selbst, das Menü zeigt sie nur an.
 - **Pads:** alle Engines auf einmal, in denselben Farben. **Buttons unter den Fadern** oder **Track ◀ ▶:** Spur wählen.
 - **Scene ▲** schließt das Menü, **Scene ▼** springt zu SAW·CHIP. Tastatur, Knobs und Fader spielen beim Wählen weiter.
 
@@ -57,12 +58,12 @@ Die Grafik der Firmwares (240 × 240 Pixel) erscheint deshalb nur im Browser.
 ## Belegung
 | SL MkIII | FM-1-Modus (Scene ▲) | SAW·CHIP-Modus (Scene ▼) |
 |---|---|---|
-| Knobs 1–4 | K1–K4 des FM-1 (Funktion steht im Display) | Detune/Duty, Mix/Crush, Cutoff, Reso |
+| Knobs 1–4 | K1–K4 des FM-1 (Funktion steht im Display) | Detune/Duty, Mix/Crush, Cutoff, Reso (KRISTALL und VOX: siehe unten) |
 | Knobs 5–8 | Zusatz-Parameter der aktuellen FM-1-Seite (z. B. ALGORITHM, FEEDBACK, VOICE MODE, LFO WAVE), sonst SELECT, ALGORITHM, PRESETS, MASTER; Shift + Knob 8 = Master | Attack, Release, Filter-Env, Arp-Rate |
 | Fader 1–8 | Lautstärke Spur 1–8 | Volume, Sub, Decay, Sustain, Glide, Vibrato, Delay, Reverb |
 | Buttons unter Fadern | Mute (Shift: Solo) Spur 1–8 | – |
 | Soft-Reihe 1 | HOME FX SEL ENV LFO EDIT GLO SAVE | 8 Presets |
-| Soft-Reihe 2 | ARP SEQ OCT− OCT+ MONO POLY PITCH GLOBAL | Welle, Mono, Arp, Arp-Oktaven, Arp-Modus, Tonart −/+, Dur/Moll |
+| Soft-Reihe 2 | ARP SEQ OCT− OCT+ MONO POLY PITCH GLOBAL | Engine (Supersaw → 8-Bit → KRISTALL → VOX), Mono, Arp, Arp-Oktaven, Arp-Modus, Tonart −/+, Dur/Moll |
 | Pads | Bank A: 16 Schritte/Noten · Bank B: OP1–6, Tap, Panic, Spur 1–8 | Akkorde der Tonart (oben Dreiklänge, unten Vierklänge mit Bass) |
 | Track ◀ ▶ | Spur wählen | Tonart |
 | Screen ▲▼ | weitere Zusatz-Parameter blättern (sonst ALGORITHM) | – |
@@ -81,6 +82,26 @@ Die Grafik der Firmwares (240 × 240 Pixel) erscheint deshalb nur im Browser.
 
 Die Tastatur spielt die ausgewählte FM-1-Spur (Kanal wird automatisch umgesetzt) oder SAW·CHIP.
 Arpeggiator und Delay von SAW·CHIP laufen im Tempo des FM-1.
+
+## KRISTALL und VOX: die zwei weiteren Engines in SAW·CHIP
+Beide wählt man mit dem ersten Button der Soft-Reihe 2 (ENGINE) oder im Klang-Menü unter SAW-CHIP. Die Bedienung
+bleibt wie bei Supersaw und 8-Bit: Soft-Reihe 1 = 8 Presets der Engine, Pads = Akkorde, Fader an denselben Plätzen,
+Knob 8 = Arp-Rate. Arpeggiator, Mono/Glide, Delay und Reverb gelten für alle vier.
+
+**KRISTALL** (`kristall-engine.js`) ist Modal-Synthese: jede Stimme besteht aus 22 Resonatoren, die ein Schlägel
+anschlägt oder ein Bogen anstreicht. Es gibt keine Samples, das Material wird stufenlos überblendet.
+- Knobs: MATERIAL (Holz → Saite → Metall → Röhre → Glocke → Schale), HAERTE des Schlägels, POSITION des Anschlags,
+  HELL, BOGEN ATT, DAEMPFER (wie schnell der Ton nach dem Loslassen stoppt, ganz auf = klingt aus), SCHWEBUNG, ARP RATE.
+- Fader: VOLUME, KOERPER (Unteroktave), NACHKLANG, BOGEN (streicht, solange die Taste gehalten wird), GLIDE, TREMOLO, DELAY, REVERB.
+- Presets: MARIMBA, KALIMBA, VIBRAFON, SPIELUHR, ROEHREN, KIRCHE, SCHALE, GLASHARFE. Anschlagstärke macht den Schlägel härter.
+
+**VOX** (`vox-engine.js`) ist ein Chor aus Formanten (Modified-FM-Synthese): bis zu drei leicht verstimmte Sänger je Ton,
+jeder mit eigenem Vibrato.
+- Knobs: VOKAL (U–O–A–E–I), STIMME (Bass → Tenor → Sopran), CHOR (Breite des Ensembles, 0 = Solostimme),
+  HAUCH (bis zum Flüstern), ATTACK, RELEASE, MORPH (der Vokal wandert im Takt), ARP RATE.
+- Fader: VOLUME, BASS (Sänger eine Oktave tiefer), DECAY, SUSTAIN, GLIDE, VIBRATO, DELAY, REVERB.
+- Das Modulationsrad öffnet den Vokal in Richtung I, Aftertouch gibt Vibrato und Glanz.
+- Presets: CHOR AAH, CHOR OOH, MOENCHE, SOPRAN, SOLO, FLUESTERN, MORPH, VOX ARP.
 
 ## Bauen
 `fm1.wasm` ist fertig gebaut eingecheckt. Neu bauen (Linux/macOS, WASI SDK 27):
