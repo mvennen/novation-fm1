@@ -57,6 +57,8 @@ Anschlagdynamik wirkt bei allen Engines (bei Melodees Prophet-5 kaum, wie beim O
 | Clear | Panic | |
 | Duplicate | Song-Speicher: Pad = Song laden, Shift + Pad = Song speichern (16 Plätze, bei jeder Firmware das ganze Projekt + SAW·CHIP-Sound + Tonart; ein Song lädt seine Firmware mit) | |
 
+**Knob-Empfindlichkeit:** Im Menü „Knobs“ (neben Firmware) einstellbar: Sehr fein, Fein (Standard), Mittel oder Direkt (wie früher, jeder Tick ein Schritt). Die Beschleunigung des SL beim schnellen Drehen wird gedämpft.
+
 Die Tastatur spielt die ausgewählte FM-1-Spur (Kanal wird automatisch umgesetzt) oder SAW·CHIP.
 Arpeggiator und Delay von SAW·CHIP laufen im Tempo des FM-1.
 
