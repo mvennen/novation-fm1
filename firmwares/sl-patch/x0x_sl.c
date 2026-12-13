@@ -50,3 +50,45 @@ __attribute__((used, visibility("default"))) void web_midi_in(int s, int a, int 
 /* Song-Speicher: das Projekt in den Objekt-Speicher schreiben bzw. von dort laden */
 __attribute__((used, visibility("default"))) int sl_snap(void) { return project_save(); }
 __attribute__((used, visibility("default"))) int sl_restore(void) { return project_load(); }
+/* Mixer und Spurwahl fürs SL MkIII, dieselbe Schnittstelle wie Felucca, Melodee und LCD-4:
+ * Spuren = die fünf Parts (909, 808, 303 A, 303 B, BREAK); X0X kennt kein Solo, es wird mit den Mutes nachgebildet */
+#define SL_EXPORT __attribute__((used, visibility("default")))
+SL_EXPORT int sl_track(void) { return (int)ui.part; }
+SL_EXPORT int sl_ntracks(void) { return NPARTS; }
+SL_EXPORT void sl_track_set(int t)
+{
+    if (t < 0 || t >= NPARTS || t == ui.part || ui.overlay == O_LIST) return;
+    ui.part = (uint8_t)t;                         /* wie ALGORITHM im Firmware-Code */
+    if (ui.view == V_GEN && !is_303()) set_view(V_PART);
+    ui.outline_ok = 0;
+    build_pages();
+    if (ui.view == V_MIX) {
+        int k;
+        ui.mixsel = ui.part;
+        build_pages();
+        for (k = 0; k < pg.n; k++)
+            if (is_drum() ? pg.title[k][0] == PART_N[ui.part][0] && pg.title[k][4] == 'M' : !k) *page_of(V_MIX) = (uint8_t)k;
+    }
+}
+static uint32_t slx_solo;                         /* die Parts, die per SL solo sind */
+SL_EXPORT int sl_mix_get(int t)
+{
+    const x0x_param_t *d = engine_param(T_MIX, t, MX_LEVEL);
+    if (t < 0 || t >= NPARTS || !d) return -1;
+    return (d->max ? proj.sound.v[T_MIX][t][MX_LEVEL] * 127 / d->max : 0) | (part_muted(t) ? 256 : 0) | ((slx_solo >> t) & 1u ? 512 : 0);
+}
+SL_EXPORT void sl_mix_level(int t, int v)
+{
+    const x0x_param_t *d = engine_param(T_MIX, t, MX_LEVEL);
+    if (t < 0 || t >= NPARTS || !d) return;
+    pref_set(PR(R_ENG, T_MIX, t, MX_LEVEL), (v * d->max + 63) / 127);
+}
+static void slx_set_mute(int p, int on) { if (part_muted(p) != !!on) seq.mute = on ? seq.mute | MUTE_MASK[p] : seq.mute & ~MUTE_MASK[p]; }
+SL_EXPORT void sl_mix_mute(int t) { if (t >= 0 && t < NPARTS) { slx_solo = 0; mute_part(t); } }
+SL_EXPORT void sl_mix_solo(int t)
+{
+    int p;
+    if (t < 0 || t >= NPARTS) return;
+    slx_solo ^= 1u << t;
+    for (p = 0; p < NPARTS; p++) slx_set_mute(p, slx_solo && !((slx_solo >> p) & 1u));
+}

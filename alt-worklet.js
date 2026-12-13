@@ -93,6 +93,11 @@ class AltFirmware extends AudioWorkletProcessor {
       }
       this.port.postMessage({ type: 'restored', id: m.id, rc });
     } else if (m.type === 'knob2') { if (ex.sl_knob2) ex.sl_knob2(m.slot | 0, m.value | 0);
+    } else if (m.type === 'track') { if (ex.sl_track_set) ex.sl_track_set(m.value | 0); // Spur direkt wählen
+    } else if (m.type === 'mix') { // Mixer: Pegel 0..127, Mute bzw. Solo umschalten
+      if (m.op === 'level' && ex.sl_mix_level) ex.sl_mix_level(m.track | 0, m.value | 0);
+      else if (m.op === 'mute' && ex.sl_mix_mute) ex.sl_mix_mute(m.track | 0);
+      else if (m.op === 'solo' && ex.sl_mix_solo) ex.sl_mix_solo(m.track | 0);
     } else if (m.type === 'release') { this.btn = this.keys = 0; this.queue.push({ b: true, mask: 0 }, { b: false, mask: 0 }); }
   }
   input() { // jede Änderung bleibt ≥ 24 ms Gerätezeit stehen (Entprellung der Firmware)
@@ -147,8 +152,12 @@ class AltFirmware extends AudioWorkletProcessor {
         msg.labels = { title: str(0, 32), cols: [0, 1, 2, 3, 4, 5, 6, 7].map(c => { const o = 32 + c * 44; return { label: str(o, 16), value: str(o + 16, 16), unit: str(o + 32, 8), ratio: dv.getInt32(o + 40, true) }; }) };
       }
     }
-    if (ex.sl_track) { const t = ex.sl_track() & 3; if (t !== this.sentTrack) { this.sentTrack = msg.track = t; } } // gewählte Spur (Felucca, Melodee)
-    if (msg.leds !== undefined || msg.fb || msg.sectors || msg.store || msg.labels || msg.track !== undefined) this.port.postMessage(msg, transfer);
+    if (ex.sl_track) { const t = ex.sl_track() & 7; if (t !== this.sentTrack) { this.sentTrack = msg.track = t; } } // gewählte Spur
+    if (ex.sl_mix_get) { // Mixer aller Spuren: Pegel 0..127 | Mute << 8 | Solo << 9
+      const mix = []; for (let t = 0, n = Math.min(8, ex.sl_ntracks()); t < n; t++) mix.push(ex.sl_mix_get(t));
+      const sig = mix.join(','); if (sig !== this.sentMix) { this.sentMix = sig; msg.mix = mix; }
+    }
+    if (msg.leds !== undefined || msg.fb || msg.sectors || msg.store || msg.labels || msg.track !== undefined || msg.mix) this.port.postMessage(msg, transfer);
   }
   process(_, outputs) {
     if (this.dead) return false;

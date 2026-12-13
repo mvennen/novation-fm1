@@ -18,3 +18,7 @@ EXPORT int sl_snap(void) { return slx_snap(); }
 EXPORT int sl_restore(void) { return slx_restore(); }
 /* die gewählte Spur (0..3): das SL schickt seine Noten auf deren Kanal */
 EXPORT int sl_track(void) { return (int)song.sel; }
+/* Mixer und Spurwahl: dieselbe Schnittstelle wie Melodee, X0X und LCD-4 */
+#define EXPORT_SL(name) EXPORT
+static uint32_t slx_ntrk(void) { return NTRK; }
+#include "sl_mix_fel.h"

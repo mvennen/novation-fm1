@@ -142,7 +142,7 @@ const FIRMWARES = [
 const isAlt = () => S.firmware !== 'open';
 async function loadFirmware(id) {
   const fw = FIRMWARES.find(f => f.id === id) || FIRMWARES[0];
-  S.firmware = fw.id; store.set('firmware', fw.id); S.altLabels = null; S.altLeds = null; S.altTrack = 0;
+  S.firmware = fw.id; store.set('firmware', fw.id); S.altLabels = null; S.altLeds = null; S.altTrack = 0; S.altMix = null;
   if (fmNode) { const old = fmNode; old.port.onmessage = null; try { old.port.postMessage({ type: 'release' }); old.port.postMessage({ type: 'stop' }); old.disconnect(); } catch {} fmNode = null; }
   for (const p of pending.values()) p.rej(new Error('Firmware gewechselt')); pending.clear();
   S.fm = null; S.alt = null;
@@ -189,7 +189,7 @@ const JG_PAGES = [
   ['FX', [33, 34, 35, 36, 39, 29, 30, 31]], ['MOD', [49, 50, 51, 52, 53, 54, 55, 56]],
 ];
 const JG_ROW2 = ['ENG -', 'ENG +', 'PRESET -', 'PRESET +', 'OCT -', 'OCT +', 'PLAY', 'PANIC'];
-S.jg = { page: 0, presetBank: 0, state: null, engines: [] };
+S.jg = { page: 0, presetBank: 0, state: null, engines: [], solo: 0 };
 const isJg = () => S.firmware === 'jangada';
 function jg(calls, extra = {}) { fmNode?.port.postMessage({ calls, ...extra }); }
 async function loadJangada(fw) {
@@ -232,7 +232,6 @@ function jgFader(i, v) {
 function jgSoft(i, down) {
   const st = S.jg.state; if (!st || !down) return;
   if (i < 8) return jgSetPage(i);
-  if (i >= 16) { const t = i - 16; if (t < 4) jg([['st_param', t, 40, st.tracks[t].mute ? 0 : 1]]); return; }
   const tr = st.tracks[st.sel], ne = S.jg.engines.length;
   switch (i - 8) {
     case 0: case 1: { const e = (tr.engine + (i === 8 ? -1 : 1) + ne) % ne; jg([['st_engine', st.sel, e], ['st_preset', st.sel, 0]]); sl.notify('ENGINE', S.jg.engines[e]?.name || ''); break; }
@@ -269,14 +268,7 @@ function drawJgSL() {
   for (let i = 0; i < 8; i++) sl.rgb(LED.soft + i, i === S.jg.page ? [127, 127, 127] : dim(col, 0.25));
   const row2 = [[60, 40, 127], [60, 40, 127], [127, 80, 0], [127, 80, 0], [0, 80, 127], [0, 80, 127], st.playing ? [0, 127, 0] : [0, 30, 0], [127, 0, 0]];
   row2.forEach((c, i) => sl.rgb(LED.soft + 8 + i, c));
-  for (let t = 0; t < 8; t++) {
-    const tt = st.tracks[t];
-    if (t < 4) {
-      const c = rgbOf(S.jg.engines[tt.engine]?.color || 0x808080);
-      sl.rgb(LED.fader + t, tt.mute ? [20, 0, 0] : dim(c, 0.1 + 0.9 * tt.level / 127));
-      sl.rgb(LED.soft + 16 + t, tt.mute ? [40, 0, 0] : dim(c, t === st.sel ? 1 : 0.35));
-    } else { sl.rgb(LED.fader + t, [30, 30, 50]); sl.rgb(LED.soft + 16 + t, OFF); }
-  }
+  drawMixerLeds();
   const presets = eng?.presets || [];
   if (S.jg.steps) {
     const play = st.playing ? st.tracks[st.sel].step % 16 : -1;
@@ -329,7 +321,7 @@ function menuEngines() {
       tracks: 8, track: t, cur: S.fm ? S.fm.state[8 + t * 20] : -1,
       list: SOURCES.map((name, i) => ({ name, color: SOURCE_COLOR[i] })),
       set: i => fm('select', { track: t, source: i }).then(() => { sl.notify(`SPUR ${t + 1} ENGINE`, SOURCES[i]); refreshAll(); }).catch(() => {}),
-      pick: tr => fm('select', { track: tr, source: 6 }).catch(() => {}),
+      pick: selectTrack,
     };
   }
   const st = S.jg.state;
@@ -337,10 +329,10 @@ function menuEngines() {
     tracks: 4, track: st.sel, cur: st.tracks[st.sel].engine,
     list: S.jg.engines.map(e => ({ name: e.name, color: rgbOf(e.color) })),
     set: i => { jg([['st_engine', st.sel, i], ['st_preset', st.sel, 0]]); sl.notify(`SPUR ${st.sel + 1} ENGINE`, S.jg.engines[i]?.name || ''); },
-    pick: tr => jg([['st_select', tr]]),
+    pick: selectTrack,
   };
   // Felucca, Melodee, X0X, LCD-4: Engine wird in der Firmware selbst gewählt; angezeigt wird die aktuelle
-  return { tracks: 0, track: 0, cur: -1, list: [], info: S.fm?.screen?.engine || '' };
+  return { tracks: trackCount(), track: currentTrack(), cur: -1, list: [], info: S.fm?.screen?.engine || '', pick: selectTrack };
 }
 const split9 = n => { n = String(n || '').toUpperCase(); if (n.length <= 9) return [n, '']; const k = n.lastIndexOf(' ', 9); return k > 0 ? [n.slice(0, k), n.slice(k + 1, k + 10)] : [n.slice(0, 9), n.slice(9, 18)]; };
 function toggleMenu(on = !S.menu) {
@@ -457,7 +449,8 @@ function onAlt(m) {
   if (m.labels) S.altLabels = m.labels;
   if (m.leds !== undefined) S.altLeds = [m.leds, m.keys, m.playing];
   if (m.track !== undefined) S.altTrack = m.track;
-  if (m.leds !== undefined || m.labels || m.track !== undefined) { S.fm = altState(...(S.altLeds || [0, 0, 0])); renderFmUi(); refreshSL(); }
+  if (m.mix) { const first = !S.altMix; S.altMix = m.mix; if (first) renderMap(); }
+  if (m.leds !== undefined || m.labels || m.track !== undefined || m.mix) { S.fm = altState(...(S.altLeds || [0, 0, 0])); renderFmUi(); refreshSL(); }
 }
 function renderFirmwareUi() {
   const sel = $('firmware'); if (!sel) return;
@@ -552,8 +545,64 @@ function loadPreset(i) {
 }
 
 // ---------------- Noten-Routing ----------------
-// Spur wechseln: Felucca und Melodee wählen die Spur mit ALGORITHM (SELECT ist dort Tempo bzw. Seite)
-const trackStep = d => control(2, ['felucca', 'melodee'].includes(S.firmware) ? ENC.algorithm : ENC.select, d);
+// ---------------- Gemeinsame Grundbedienung aller Firmwares ----------------
+// Spur, Seite, Preset und Mixer liegen bei jeder Firmware auf denselben SL-Tasten; übersetzt wird hier.
+// FM1 OPEN wählt die Spur mit SELECT, die Felucca-Familie (Felucca, Melodee, X0X, LCD-4) mit ALGORITHM
+// (SELECT blättert dort die Seiten), Jangada über seine Parameter-API.
+const clampTrack = t => Math.max(0, Math.min(trackCount() - 1, t));
+function trackCount() {
+  if (S.firmware === 'open') return 8;
+  if (isJg()) return S.jg.state?.tracks.length ? Math.min(4, S.jg.state.tracks.length) : 4;
+  return S.altMix?.length || 4;
+}
+function currentTrack() { return isJg() ? S.jg.state?.sel ?? 0 : S.fm ? S.fm.state[0] : 0; }
+function trackColor(t) {
+  if (S.firmware === 'open') return sourceColor(t);
+  if (isJg()) { const tr = S.jg.state?.tracks[t]; return tr ? rgbOf(S.jg.engines[tr.engine]?.color ?? 0x808080) : WHITE; }
+  return (FIRMWARES.find(f => f.id === S.firmware) || FIRMWARES[0]).color;
+}
+function selectTrack(t) {
+  t = clampTrack(t);
+  if (S.firmware === 'open') return fm('select', { track: t, source: 6 }).catch(() => {});
+  if (isJg()) return jg([['st_select', t]]);
+  if (S.altMix) return fmNode?.port.postMessage({ type: 'track', value: t });
+  const d = t - currentTrack(); if (d) control(2, ENC.algorithm, Math.sign(d)); // ältere Builds: einen Schritt
+}
+function trackStep(d) {
+  if (S.firmware === 'open') return control(2, ENC.select, d);
+  if (isJg() || S.altMix) return selectTrack(currentTrack() + d);
+  control(2, ENC.algorithm, d);
+}
+// Screen ▲▼: Seite blättern (FM1 OPEN: erst die Zusatz-Parameter der Seite, sonst ALGORITHM)
+function pageStep(d) {
+  if (isJg()) return jgSetPage((S.jg.page + d + JG_PAGES.length) % JG_PAGES.length);
+  if (isAlt()) return control(2, ENC.select, d);
+  const n = allExtras().length;
+  if (n > 4) { S.extraOffset = (S.extraOffset + d * 4 + n) % n; S.extraOffset -= S.extraOffset % 4; return refreshSL(); }
+  control(2, ENC.algorithm, d);
+}
+// Mixer: Fader = Lautstärke der Spur, Button darunter = Mute, mit Shift = Solo
+function mixLevel(t, v) {
+  if (S.firmware === 'open') return bridge('sl_track_volume', t, v);
+  if (isJg()) return jg([['st_param', t, 0, v]]);
+  fmNode?.port.postMessage({ type: 'mix', op: 'level', track: t, value: v });
+}
+function mixToggle(t, solo) {
+  if (S.firmware === 'open') return bridge('sl_mix_toggle', t, solo ? 1 : 0);
+  if (isJg()) { // Jangada kennt nur Mute: Solo = alle anderen Spuren stumm
+    const st = S.jg.state; if (!st) return;
+    if (!solo) { S.jg.solo = 0; return jg([['st_param', t, 40, st.tracks[t].mute ? 0 : 1]]); }
+    S.jg.solo = (S.jg.solo || 0) ^ (1 << t);
+    return jg(st.tracks.slice(0, 4).map((_, i) => ['st_param', i, 40, S.jg.solo && !((S.jg.solo >> i) & 1) ? 1 : 0]));
+  }
+  fmNode?.port.postMessage({ type: 'mix', op: solo ? 'solo' : 'mute', track: t });
+}
+// Zustand einer Spur fürs Licht: Pegel 0..127, stumm, solo
+function trackMix(t) {
+  if (S.firmware === 'open') { const v = S.fm?.tracks?.[t] ?? 0; return { level: v & 255, mute: (v >> 12) & 1, solo: (v >> 13) & 1 }; }
+  if (isJg()) { const tr = S.jg.state?.tracks[t]; return tr ? { level: tr.level, mute: tr.mute, solo: (S.jg.solo >> t) & 1 } : null; }
+  const v = S.altMix?.[t]; return v == null || v < 0 ? null : { level: v & 255, mute: (v >> 8) & 1, solo: (v >> 9) & 1 };
+}
 const fmChannel = () => { if (isJg()) return S.jg.state?.sel ?? 0; const t = S.fm ? S.fm.state[0] : 0; return t === 7 ? 9 : t; };
 function targets() { return S.layer ? ['fm1', 'saw'] : [S.mode]; }
 function noteOn(note, vel, from = 'keys') {
@@ -662,11 +711,7 @@ sl.addEventListener('cc', e => {
       if (S.mode === 'saw') { S.key = (S.key + d + 12) % 12; store.set('key', S.key); sl.notify('TONART', NOTE_NAMES[S.key] + ' ' + SCALES[S.scale][0]); return refreshAll(); }
       return trackStep(d);
     }
-    case CC.screenUp: case CC.screenDown: {
-      const n = allExtras().length;
-      if (n > 4) { S.extraOffset = (S.extraOffset + (cc === CC.screenUp ? -4 : 4) + n) % n; S.extraOffset -= S.extraOffset % 4; return refreshSL(); }
-      return control(2, ENC.algorithm, cc === CC.screenUp ? -1 : 1);
-    }
+    case CC.screenUp: case CC.screenDown: if (S.mode === 'saw') return; return pageStep(cc === CC.screenUp ? -1 : 1);
     case CC.rewind: case CC.forward: {
       const d = cc === CC.rewind ? -1 : 1;
       if (S.shift) { // Shift + ◀◀/▶▶: Demo-Projekte durchblättern und laden
@@ -685,18 +730,19 @@ sl.addEventListener('cc', e => {
 });
 const playing = () => !!(S.fm && S.fm.state[14]);
 function knob(i, d) {
+  if (S.mode !== 'saw' && i === 7 && S.shift) { S.master = Math.max(0, Math.min(1023, S.master + d * 12)); control(3, 0, S.master); return refreshSL(); }
   if (S.mode !== 'saw' && isJg()) return jgKnob(i, d);
   if (S.mode === 'saw') {
     const [k] = SAW_KNOBS(S.saw)[i];
     return setSaw(k, Math.max(0, Math.min(1, S.saw[k] + d / (S.shift ? 400 : 100))));
   }
   if (i < 4) return control(2, ENC.k1 + i, d);
-  if (i === 7 && S.shift) { S.master = Math.max(0, Math.min(1023, S.master + d * 12)); control(3, 0, S.master); return refreshSL(); }
   if (isAlt() && S.altLabels?.cols[i]?.label) return fmFire('knob2', { slot: i - 4, value: d });
   const ex = pageExtras()[i - 4];
   if (ex) return fm('lcd', { context: S.fm.screen.context, action: ex.action, index: ex.index, owner: ex.owner, delta: d }).catch(() => {});
-  if (i === 4) return control(2, ENC.select, d);
-  if (i === 5) return control(2, ENC.algorithm, d);
+  // ohne Zusatz-Parameter, bei allen Firmwares gleich: Knob 5 = Spur, 6 = Seite (FM1 OPEN: ALGORITHM), 7 = Preset, 8 = Master
+  if (i === 4) return trackStep(Math.sign(d));
+  if (i === 5) return control(2, isAlt() ? ENC.select : ENC.algorithm, d);
   if (i === 6) return control(2, ENC.presets, d);
   S.master = Math.max(0, Math.min(1023, S.master + d * 12)); control(3, 0, S.master); refreshSL();
 }
@@ -708,19 +754,20 @@ function pageExtras() {
 }
 function allExtras() { return (S.fm?.screen?.targets || []).filter(t => t.label && t.label !== 'BPM' && !/^T\d /.test(t.label)); }
 const PAGE_NAMES = { 0: 'HOME', 1: 'SEQ', 2: 'SELECT', 3: 'ENVELOPE', 4: 'LFO', 6: 'GLOBAL', 8: 'SAVE', 10: 'FX', 15: 'EDIT', 16: 'PRESETS' };
+// Fader 1–n = Lautstärke der Spuren; hat die Firmware weniger als 8 Spuren, ist Fader 8 der Master
 function fader(i, v) {
   if (S.mode === 'saw') return setSaw(SAW_FADERS[i][0], v / 127);
   if (isJg()) return jgFader(i, v);
-  if (isAlt()) { if (i === 7) { S.master = Math.round(v * 1023 / 127); control(3, 0, S.master); refreshSL(); } return; }
-  bridge('sl_track_volume', i, v);
+  if (i < trackCount() && (!isAlt() || S.altMix)) return mixLevel(i, v);
+  if (i === 7) { S.master = Math.round(v * 1023 / 127); control(3, 0, S.master); refreshSL(); }
 }
 function soft(i, down) {
   if (S.menu) return menuCC(CC.soft + i, down ? 127 : 0);
-  if (isJg() && (S.mode !== 'saw' || i >= 16)) return jgSoft(i, down);
-  if (i >= 16) { // Buttons unter den Fadern: Mute (mit Shift: Solo)
-    if (down) bridge('sl_mix_toggle', i - 16, S.shift ? 1 : 0);
+  if (i >= 16) { // Buttons unter den Fadern, bei allen Firmwares: Mute (mit Shift: Solo)
+    if (down && i - 16 < trackCount()) mixToggle(i - 16, S.shift);
     return;
   }
+  if (isJg() && S.mode !== 'saw') return jgSoft(i, down);
   if (S.mode === 'saw') {
     if (!down) return;
     if (i < 8) return loadPreset(i);
@@ -759,7 +806,7 @@ sl.addEventListener('pad', e => {
   if (!down) return;
   if (pad === 6) return fmFire('tapTempo');
   if (pad === 7) return panic();
-  fm('select', { track: pad - 8, source: 6 }).catch(() => {});
+  if (pad - 8 < trackCount()) selectTrack(pad - 8);
 });
 
 // ---------------- Aufnahme als WAV (Shift + Record) ----------------
@@ -948,7 +995,7 @@ function drawSLMain() {
       sl.column(i, [label || `K${i + 1}`, value, FM_SOFT[i][0], FM_SOFT[i + 8][0]], tc, ratio >= 0 ? Math.round(ratio * 127 / 1000) : numericValue(value));
     }
     const ws = S.fm?.workspace;
-    const extra = S.fm?.alt ? [['SELECT', '< >'], ['ALGO', '< >'], ['PRESETS', '< >'], ['MASTER', String(Math.round(S.master / 10.23))]] : [['SPUR', `${t + 1} ${SOURCES[S.fm?.state[8 + t * 20]] || ''}`], ['ALGO', '<  >'], ['PRESET', ws?.name || ''], ['MASTER', String(Math.round(S.master / 10.23))]];
+    const extra = S.fm?.alt ? [['SPUR', `${t + 1}`], ['SEITE', '< >'], ['PRESETS', '< >'], ['MASTER', String(Math.round(S.master / 10.23))]] : [['SPUR', `${t + 1} ${SOURCES[S.fm?.state[8 + t * 20]] || ''}`], ['ALGO', '<  >'], ['PRESET', ws?.name || ''], ['MASTER', String(Math.round(S.master / 10.23))]];
     const ex = S.fm?.alt ? (S.fm.screen.next || []) : pageExtras();
     for (let i = 4; i < 8; i++) {
       const e = ex[i - 4];
@@ -960,7 +1007,8 @@ function drawSLMain() {
     const more = allExtras().length > 4 ? ` ${Math.floor(S.extraOffset / 4) + 1}/${Math.ceil(allExtras().length / 4)}` : '';
     // Mitteldisplay: je Zeile max. 9 Zeichen; links Firmware + Engine/Spur, rechts Seite + Tempo
     const fwCol = (FIRMWARES.find(f => f.id === S.firmware) || FIRMWARES[0]).color;
-    if (S.fm?.alt) sl.column(8, [ws?.name || '', S.fm.screen.engine || '-', S.fm.screen.page || '', playing() ? 'PLAY' : 'STOP'], [fwCol, [127, 127, 127], [127, 127, 127]]);
+    const eng = S.fm?.screen?.engine || '-', engLine = /^(TRACK|DRUMS)/.test(eng) ? eng : `T${t + 1} ${eng}`;
+    if (S.fm?.alt) sl.column(8, [ws?.name || '', engLine.slice(0, 9), S.fm.screen.page || '', playing() ? 'PLAY' : 'STOP'], [fwCol, [127, 127, 127], [127, 127, 127]]);
     else sl.column(8, ['FM1 OPEN', `T${t + 1} ${SOURCES[S.fm?.state[8 + t * 20]] || ''}`, `${page.slice(0, 9 - more.length)}${more}`, playing() ? `PLAY ${tempo}` : `${tempo} BPM`], [fwCol, tc, tc]);
   }
   // Soft-Buttons 1-16
@@ -977,13 +1025,8 @@ function drawSLMain() {
     sl.rgb(LED.soft + i, c);
   }
   // Fader-LEDs und Buttons darunter: Spuren
-  for (let i = 0; i < 8; i++) {
-    if (saw) { sl.rgb(LED.fader + i, dim(sawColor, 0.2 + 0.8 * S.saw[SAW_FADERS[i][0]])); sl.rgb(LED.soft + 16 + i, OFF); continue; }
-    const v = S.fm?.tracks?.[i] ?? 0, vol = v & 255, muted = (v >> 12) & 1, solo = (v >> 13) & 1;
-    const col = SOURCE_COLOR[(v >> 8) & 15] || WHITE;
-    sl.rgb(LED.fader + i, muted ? [20, 0, 0] : dim(col, 0.1 + 0.9 * vol / 127));
-    sl.rgb(LED.soft + 16 + i, solo ? [127, 110, 0] : muted ? [40, 0, 0] : dim(col, i === t ? 1 : 0.35));
-  }
+  if (saw) for (let i = 0; i < 8; i++) { sl.rgb(LED.fader + i, dim(sawColor, 0.2 + 0.8 * S.saw[SAW_FADERS[i][0]])); sl.rgb(LED.soft + 16 + i, OFF); }
+  else drawMixerLeds();
   // Pads
   for (let p = 0; p < 16; p++) {
     let c;
@@ -997,7 +1040,7 @@ function drawSLMain() {
     } else if (p < 6) c = leds[14 + BLACK['OP' + (p + 1)]] ? [127, 127, 127] : [0, 50, 90];
     else if (p === 6) c = [100, 70, 0];
     else if (p === 7) c = [127, 0, 0];
-    else c = dim(sourceColor(p - 8), p - 8 === t ? 1 : 0.3);
+    else c = p - 8 < trackCount() ? dim(trackColor(p - 8), p - 8 === t ? 1 : 0.3) : OFF;
     sl.rgb(LED.pad + p, c);
   }
   // Transport und Navigation
@@ -1013,6 +1056,20 @@ function drawSLMain() {
   sl.rgb(LED.grid, [40, 40, 40]);
   sl.rgb(LED.padsUp, !saw && S.padBank === 0 ? [127, 127, 127] : [20, 20, 20]);
   sl.rgb(LED.padsDown, !saw && S.padBank === 1 ? [127, 127, 127] : [20, 20, 20]);
+}
+// Fader und Buttons darunter, bei allen Firmwares gleich: Spurfarbe nach Pegel, gewählte Spur hell, stumm rot, solo gelb
+function drawMixerLeds() {
+  const n = trackCount(), sel = currentTrack();
+  for (let i = 0; i < 8; i++) {
+    const m = i < n ? trackMix(i) : null;
+    if (!m) { // keine Spur: Fader 8 ist dann der Master
+      sl.rgb(LED.fader + i, i === 7 && n < 8 && !isJg() ? dim([127, 127, 127], 0.1 + 0.9 * S.master / 1023) : isJg() && i > 3 ? [30, 30, 50] : OFF);
+      sl.rgb(LED.soft + 16 + i, OFF); continue;
+    }
+    const col = trackColor(i);
+    sl.rgb(LED.fader + i, m.mute ? [20, 0, 0] : dim(col, 0.1 + 0.9 * m.level / 127));
+    sl.rgb(LED.soft + 16 + i, m.solo ? [127, 110, 0] : m.mute ? [40, 0, 0] : dim(col, i === sel ? 1 : 0.35));
+  }
 }
 function sawRow2Label(i) {
   const p = S.saw;
@@ -1078,7 +1135,7 @@ function renderFmUi() {
   const tiles = $('tracks');
   if (!tiles.children.length) for (let i = 0; i < 8; i++) {
     const b = document.createElement('button'); b.className = 'track';
-    b.onclick = () => fm('select', { track: i, source: 6 }).catch(() => {});
+    b.onclick = () => selectTrack(i);
     tiles.append(b);
   }
   [...tiles.children].forEach((b, i) => {
@@ -1106,14 +1163,23 @@ function renderMap() {
     ].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
     return;
   }
+  // Grundbedienung: bei jeder Firmware dieselben Tasten für Spur, Seite, Preset und Mixer
+  const n = trackCount(), base = [
+    ['Track ◀ ▶', `Spur wählen (1–${n}); die Tastatur spielt die gewählte Spur`],
+    ['Fader 1–' + Math.min(n, 8), 'Lautstärke der Spuren' + (n < 8 ? (isJg() ? '' : ' · Fader 8 = Master') : '')],
+    ['Buttons unter Fadern', 'Mute der Spur, mit Shift: Solo'],
+    ['Screen ▲▼ · ◀◀ ▶▶', isAlt() ? 'Seite blättern · Preset/Sound zurück/vor' : 'weitere Zusatz-Parameter blättern (sonst ALGORITHM) · Projekt zurück/vor'],
+  ];
   const rows = !saw && isJg() ? [
     ['Knobs 1-8', 'Die 8 Parameter der aktuellen Seite, Namen und Werte stehen in den Displays'],
-    ['Soft-Reihe 1', JG_PAGES.map(p => p[0]).join(' · ') + ' (Parameter-Seiten)'],
+    ['Soft-Reihe 1', JG_PAGES.map(p => p[0]).join(' · ') + ' (Parameter-Seiten, auch mit Screen ▲▼)'],
     ['Soft-Reihe 2', JG_ROW2.join(' · ')],
     ['Pads', '16 Presets der Engine (helle Pads: Super-Saw/8-Bit), Pads ▲▼ = weitere Presets'],
+    ['Track ◀ ▶', 'Spur 1–4 wählen (Spur 4 = Drums)'],
     ['Fader 1-4 · 5-8', 'Lautstärke Spur 1–4 · Delay-Mix, Delay-Feedback, Reverb-Größe, Master'],
-    ['Buttons unter Fadern', 'Mute Spur 1–4'],
-    ['Track ◀ ▶ · ◀◀ ▶▶', 'Spur 1–4 wählen (Spur 4 = Drums) · Preset zurück/vor'],
+    ['Buttons unter Fadern', 'Mute Spur 1–4, mit Shift: Solo'],
+    ['Screen ▲▼ · ◀◀ ▶▶', 'Seite blättern · Preset zurück/vor'],
+    ['Shift + Knob 8', 'Master'],
   ] : saw ? [
     ['Knobs 1-8', SAW_KNOBS(S.saw).map(x => x[1]).join(' · ')],
     ['Fader 1-8', SAW_FADERS.map(x => x[1]).join(' · ')],
@@ -1121,16 +1187,17 @@ function renderMap() {
     ['Soft-Reihe 2', SAW_ROW2.join(' · ')],
     ['Pads', 'Akkorde der Tonart: oben Dreiklänge I–VII + I, unten Vierklänge mit Bass'],
     ['Track ◀ ▶', 'Tonart wechseln'],
+    ['Buttons unter Fadern', 'Mute der FM-1-Spuren (Shift: Solo)'],
   ] : [
+    ...base,
     ['Knobs 1-4', 'K1–K4 (wie die vier FM-1-Regler, Funktion steht im Display)'],
-    ['Knobs 5-8', 'Zusatz-Parameter der aktuellen Seite (z. B. ALGORITHM · FEEDBACK · VOICE MODE · LFO WAVE), sonst SELECT · ALGORITHM · PRESETS · MASTER. Shift + Knob 8 = Master'],
-    ['Fader 1-8', 'Lautstärke Spur 1–8 (Buttons darunter: Mute, mit Shift: Solo)'],
-    ['Soft-Reihe 1', FM_SOFT.slice(0, 8).map(x => x[0]).join(' · ')],
-    ['Soft-Reihe 2', FM_SOFT.slice(8).map(x => x[0]).join(' · ')],
-    ['Pads', S.padBank ? 'oben OP1–OP6 · TAP · PANIC, unten Spur 1–8 wählen' : '16 Schritte / Noten (weiße FM-1-Tasten)'],
-    ['Track ◀ ▶ · Screen ▲▼', 'Spur wechseln · weitere Zusatz-Parameter blättern (sonst ALGORITHM)'],
+    ['Knobs 5-8', (isAlt() ? 'die nächste Seite derselben Familie (Namen im Display)' : 'Zusatz-Parameter der aktuellen Seite (z. B. ALGORITHM · FEEDBACK · VOICE MODE · LFO WAVE)') +
+      `, sonst Spur · ${isAlt() ? 'Seite' : 'ALGORITHM'} · Preset · Master. Shift + Knob 8 = Master`],
+    ['Soft-Reihe 1', FM_SOFT.slice(0, 8).map(x => x[0]).join(' · ') + (isAlt() ? ' (FM-1-Panel)' : '')],
+    ['Soft-Reihe 2', FM_SOFT.slice(8).map(x => x[0]).join(' · ') + (isAlt() ? ' (FM-1-Panel)' : '')],
+    ['Pads', S.padBank ? `oben OP1–OP6 · TAP · PANIC, unten Spur 1–${Math.min(n, 8)} direkt wählen` : '16 Schritte / Noten (weiße FM-1-Tasten)'],
   ];
-  rows.push(['Transport', 'Play/Stop = Sequencer · Record = REC · ◀◀ ▶▶ = Projekt · Shift + ◀◀ ▶▶ = Demo-Songs laden · Loop = Tap-Tempo'],
+  rows.push(['Transport', 'Play/Stop = Sequencer · Record = REC · Shift + ◀◀ ▶▶ = Demo-Songs laden · Loop = Tap-Tempo'],
     ['Scene ▲ / ▼', 'FM-1 / SAW·CHIP steuern · Scene ▲ im FM-1-Modus (oder Shift + Scene ▲) = Klang-Menü: Firmware und Engine wählen'], ['Options', 'Layer (Tastatur spielt beide)'], ['Duplicate', 'Song-Speicher: Pad = Song laden, Shift + Pad = Song speichern (16 Plätze)'], ['Clear', 'Panic'], ['Grid / Pads ▲▼', 'Pad-Bank (FM-1)']);
   $('map').innerHTML = rows.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
 }

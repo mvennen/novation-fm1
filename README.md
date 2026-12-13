@@ -26,14 +26,35 @@ Wählbar über das Menü auf der Seite oder am Keyboard im **Klang-Menü** (sieh
 
 **Jangada am SL:** Soft-Reihe 1 wählt die Seite (OSZ/FILTER, ENGINE 2, HÜLLE, LFO, ARP, SKALA, FX, MOD), die 8 Knobs regeln deren Parameter.
 Soft-Reihe 2: ENG−, ENG+, PRESET−, PRESET+, OCT−, OCT+, PLAY, PANIC. Pads = 16 Presets der Engine (Pads ▲▼ blättern).
-Fader 1–4 = Spur-Lautstärke, 5–7 = BPM, Delay, Reverb, 8 = Master. Fader-Buttons 1–4 = Spuren stumm.
+Fader 1–4 = Spur-Lautstärke, 5–7 = Delay-Mix, Delay-Feedback, Reverb, 8 = Master. Fader-Buttons 1–4 = Spuren stumm (Shift: Solo). Screen ▲▼ blättert die Seiten.
 
-Bei den Community-Firmwares steuert das SL MkIII das FM-1-Panel: Knobs, Buttons, Pads als Tasten bzw. Schritte, Fader 8 als Master, Tastatur per MIDI (X0X und LCD-4: über die Panel-Tasten).
+Bei den Community-Firmwares steuert das SL MkIII das FM-1-Panel: Knobs, Buttons, Pads als Tasten bzw. Schritte, Tastatur per MIDI; Spurwahl, Fader und Fader-Buttons wie in der Grundbedienung oben.
 Die SL-Displays zeigen bei allen Firmwares, was die Knobs 1–4 gerade regeln (Name, Wert, Balken), und im Mitteldisplay Engine und Seite.
 Dafür sind die Community-Firmwares mit einem kleinen Zusatz-Export neu gebaut (siehe `firmwares/sl-patch/`).
 Felucca speichert seine Projekte im Browser.
 Knobs 5–8 regeln bei den Community-Firmwares die nächste Seite derselben Familie (z. B. ENV DEST neben ENV), so hat man 8 Parameter auf einmal.
 Anschlagdynamik wirkt bei allen Engines (bei Melodees Prophet-5 kaum, wie beim Original ohne Anschlag). X0X und LCD-4 spielen über die ganze Tastatur mit Anschlag: die Noten gehen an die gewählte Spur (Drums nach General MIDI, C1 = Bassdrum).
+
+## Grundbedienung: bei jeder Firmware gleich
+Egal welche Firmware läuft, die Basis geht immer über dieselben Tasten (im FM-1-Modus):
+
+| SL MkIII | Funktion |
+|---|---|
+| Track ◀ ▶ | Spur wählen, die Tastatur spielt die gewählte Spur |
+| Fader 1–n | Lautstärke der Spuren (FM1 OPEN 8, X0X 5, sonst 4); hat die Firmware weniger als 8 Spuren, ist Fader 8 der Master (Jangada: 5–7 Delay/Reverb) |
+| Buttons unter Fadern | Mute der Spur, mit Shift: Solo. LEDs: gewählte Spur hell, stumm rot, solo gelb |
+| Pads ▼ (Bank B), untere Reihe | Spur direkt wählen (nicht bei Jangada, dort sind die Pads Presets) |
+| Screen ▲▼ | Seite blättern (FM1 OPEN: Zusatz-Parameter) |
+| ◀◀ ▶▶ | Preset/Sound bzw. Projekt zurück/vor |
+| Knobs 5–8 ohne Zusatz-Parameter | Spur · Seite · Preset · Master |
+| Shift + Knob 8 | Master |
+| Klang-Menü, Fader-Buttons | Spur wählen |
+
+Intern wählt FM1 OPEN die Spur mit SELECT, die Felucca-Familie (Felucca, Melodee, X0X, LCD-4) mit ALGORITHM,
+Jangada über seine Parameter-API; das übersetzt `app.js`. Mixer und direkte Spurwahl kommen bei den Community-Firmwares
+über einen kleinen Zusatz-Export (`sl_mix_*`, `sl_track_set`, siehe `firmwares/sl-patch/`). Felucca, Melodee, X0X und LCD-4
+haben selbst kein dauerhaftes Solo; Solo schaltet dort die anderen Spuren stumm. Mute wirkt wie das Mute der Firmware
+(bei Felucca und X0X auf neue Noten bzw. den Sequencer).
 
 ## Klang-Menü: Firmware und Engine wechseln
 **Scene ▲** drücken (wenn die Regler schon das FM-1 steuern; sonst zweimal) oder **Shift + Scene ▲**. Die acht Displays
@@ -59,15 +80,15 @@ Die Grafik der Firmwares (240 × 240 Pixel) erscheint deshalb nur im Browser.
 |---|---|---|
 | Knobs 1–4 | K1–K4 des FM-1 (Funktion steht im Display) | Detune/Duty, Mix/Crush, Cutoff, Reso |
 | Knobs 5–8 | Zusatz-Parameter der aktuellen FM-1-Seite (z. B. ALGORITHM, FEEDBACK, VOICE MODE, LFO WAVE), sonst SELECT, ALGORITHM, PRESETS, MASTER; Shift + Knob 8 = Master | Attack, Release, Filter-Env, Arp-Rate |
-| Fader 1–8 | Lautstärke Spur 1–8 | Volume, Sub, Decay, Sustain, Glide, Vibrato, Delay, Reverb |
-| Buttons unter Fadern | Mute (Shift: Solo) Spur 1–8 | – |
+| Fader 1–8 | Lautstärke der Spuren (siehe Grundbedienung) | Volume, Sub, Decay, Sustain, Glide, Vibrato, Delay, Reverb |
+| Buttons unter Fadern | Mute (Shift: Solo) der Spuren | Mute (Shift: Solo) der FM-1-Spuren |
 | Soft-Reihe 1 | HOME FX SEL ENV LFO EDIT GLO SAVE | 8 Presets |
 | Soft-Reihe 2 | ARP SEQ OCT− OCT+ MONO POLY PITCH GLOBAL | Welle, Mono, Arp, Arp-Oktaven, Arp-Modus, Tonart −/+, Dur/Moll |
 | Pads | Bank A: 16 Schritte/Noten · Bank B: OP1–6, Tap, Panic, Spur 1–8 | Akkorde der Tonart (oben Dreiklänge, unten Vierklänge mit Bass) |
 | Track ◀ ▶ | Spur wählen | Tonart |
-| Screen ▲▼ | weitere Zusatz-Parameter blättern (sonst ALGORITHM) | – |
+| Screen ▲▼ | Seite blättern (FM1 OPEN: weitere Zusatz-Parameter, sonst ALGORITHM) | – |
 | Scene ▲ / ▼ | Scene ▲ nochmal (oder Shift + Scene ▲) = Klang-Menü | Scene ▲ = zurück zum FM-1 |
-| ◀◀ ▶▶ | Projekt zurück/vor; mit Shift: 16 Demo-Songs laden | dito |
+| ◀◀ ▶▶ | Preset/Projekt zurück/vor; mit Shift: 16 Demo-Songs laden | dito |
 | Play / Stop / Record / Loop | Sequencer, REC, Tap-Tempo | |
 | Shift + Record | WAV-Aufnahme starten/stoppen (Datei wird heruntergeladen und unter „Aufnahmen“ gelistet) | dito |
 | Shift + Loop | MIDI-Clock an alle anderen MIDI-Ausgänge (z. B. DIN-Out des SL) an/aus | dito |
