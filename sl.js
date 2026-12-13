@@ -31,7 +31,8 @@ export class SL extends EventTarget {
     this.sysex = true; this.virtual = true;
     this.ledCache = new Map(); this.screenCache = new Map(); this.keyLedCache = new Map();
     this.lowestKey = 36; // C2 = linke Taste beim 61er ohne Oktavverschiebung
-    this.model = { cols: [], leds: {}, keys: {} }; // Spiegel fürs virtuelle SL am Bildschirm
+    this.layoutId = 1; // 1 = Knob-Layout, 2 = Box-Layout (Programmer's Guide: Set Screen Layout)
+    this.model = { cols: [], leds: {}, keys: {}, layout: 1 }; // Spiegel fürs virtuelle SL am Bildschirm
   }
   get connected() { return !!this.out || this.virtual; }
 
@@ -94,18 +95,44 @@ export class SL extends EventTarget {
   }
 
   // ---- Displays ----
-  layoutKnob() { if (this.sysex) { this.send([...HDR, 0x01, 0x01, 0xF7]); this.screenCache.clear(); } }
-  // Spalte 0-7 (über Knob 1-8) oder 8 (Mitte). texts: bis zu 4 Zeilen, color: [r,g,b] für die Balken, value 0-127
+  // Layout der 8 Knob-Displays: 1 = Knob (Name, Wert, Knob-Symbol, 2 Zeilen darunter), 2 = Box (3 Kästen mit je 2 Zeilen).
+  // Das Mitteldisplay (Spalte 8) hat immer dasselbe Layout. Bilder/Pixel kann das SL nicht anzeigen, nur Text, Farben, Werte.
+  layout(id, force = false) {
+    this.model.layout = id;
+    if (!force && this.layoutId === id) return;
+    this.layoutId = id;
+    if (this.sysex) { this.send([...HDR, 0x01, id, 0xF7]); this.screenCache.clear(); }
+  }
+  layoutKnob() { this.layout(1, true); }
+  // Spalte 0-7 (über Knob 1-8) oder 8 (Mitte). texts: bis zu 4 Zeilen à 9 Zeichen, color: [r,g,b] für alle drei Balken
+  // oder [[r,g,b] x3] je Balken (Mitte: links, rechts oben, rechts unten), value 0-127
   column(col, texts, color = [40, 40, 40], value = null, selected = false) {
-    this.model.cols[col] = { texts, color, value, selected };
+    const colors = Array.isArray(color[0]) ? color : [color, color, color];
+    this.model.cols[col] = { kind: 'knob', texts, color: colors[0], colors, value, selected };
     if (!this.sysex) return;
-    const key = JSON.stringify([texts, color, value, selected]);
+    const key = JSON.stringify(['k', texts, colors, value, selected]);
     if (this.screenCache.get(col) === key) return;
     this.screenCache.set(col, key);
     const p = [];
     texts.forEach((t, i) => p.push(col, 0x01, i, ...bytes(t, 9), 0));
-    for (let i = 0; i < 3; i++) p.push(col, 0x04, i, ...color.map(c => c & 127));
+    for (let i = 0; i < 3; i++) p.push(col, 0x04, i, ...colors[i].map(c => c & 127));
     if (col < 8) p.push(col, 0x03, 0, value == null ? 0 : Math.max(0, Math.min(127, value | 0)), col, 0x03, 1, selected ? 1 : 0);
+    this.send([...HDR, 0x02, ...p, 0xF7]);
+  }
+  // Box-Layout, Spalte 0-7: boxes = 3 Kästen (oben, Mitte, unten) als { texts: [2 Zeilen], color: [r,g,b], solid }
+  // solid = Kasten ganz in der Farbe gefüllt, sonst nur farbiger Rahmen.
+  box(col, boxes) {
+    this.model.cols[col] = { kind: 'box', boxes };
+    if (!this.sysex) return;
+    const key = JSON.stringify(['b', boxes]);
+    if (this.screenCache.get(col) === key) return;
+    this.screenCache.set(col, key);
+    const p = [];
+    boxes.forEach((b, i) => {
+      const [t0 = '', t1 = ''] = b.texts || [];
+      p.push(col, 0x01, i * 2, ...bytes(t0, 9), 0, col, 0x01, i * 2 + 1, ...bytes(t1, 9), 0);
+      p.push(col, 0x04, i, ...(b.color || [0, 0, 0]).map(c => c & 127), col, 0x03, i, b.solid ? 1 : 0);
+    });
     this.send([...HDR, 0x02, ...p, 0xF7]);
   }
   notify(a, b = '') { if (this.sysex) this.send([...HDR, 0x04, ...bytes(a, 18), 0, ...bytes(b, 18), 0, 0xF7]); }
