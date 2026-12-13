@@ -62,6 +62,7 @@ const S = {
   saw: { ...SAW_DEFAULT, ...store.get('saw', {}) },
   sawPreset: store.get('sawPreset', 0),
   key: store.get('key', 9), scale: store.get('scale', 1), // A-Moll: klingt sofort nach Trance
+  knobSens: store.get('knobSens', 1), // Index in KNOB_SENS (Standard: Fein)
   master: 1023,
   fm: null,          // letzter Frame der FM-1-Engine
   held: new Map(),   // gehaltene Tasten (Note -> Ziel)
@@ -507,10 +508,28 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'I+'];
 
 // ---------------- SL MkIII Eingaben ----------------
 const rel = v => (v < 64 ? v : v - 128);
+// Die Encoder des SL MkIII senden pro Umdrehung sehr viele Ticks und beschleunigen beim schnellen Drehen.
+// Ticks werden je Knob gesammelt und geteilt, damit ein Parameterschritt mehr Drehweg braucht.
+const KNOB_SENS = [['Sehr fein', 0.15], ['Fein', 0.3], ['Mittel', 0.5], ['Direkt', 1]];
+const KNOB_MAX_TICKS = 4; // Beschleunigung des SL kappen: höchstens so viele Ticks pro Nachricht
+const knobAcc = new Array(8).fill(0), knobLast = new Array(8).fill(0);
+function slowKnob(i, d) {
+  const f = (KNOB_SENS[S.knobSens] || KNOB_SENS[1])[1];
+  if (f >= 1) return d;
+  const now = performance.now();
+  // Richtungswechsel oder längere Pause: Rest verwerfen, damit nichts nachläuft
+  if (Math.sign(d) !== Math.sign(knobAcc[i]) || now - knobLast[i] > 400) knobAcc[i] = 0;
+  knobLast[i] = now;
+  knobAcc[i] += Math.sign(d) * Math.min(Math.abs(d), KNOB_MAX_TICKS) * f;
+  const out = Math.trunc(knobAcc[i]); knobAcc[i] -= out; return out;
+}
 sl.addEventListener('cc', e => {
-  const { cc, value } = e.detail, down = value > 0;
+  const { cc, value, virtual } = e.detail, down = value > 0;
   if (cc === CC.shift) { S.shift = down; return refreshSL(); }
-  if (cc >= CC.knob && cc < CC.knob + 8) return knob(cc - CC.knob, rel(value));
+  if (cc >= CC.knob && cc < CC.knob + 8) {
+    const i = cc - CC.knob, d = virtual ? rel(value) : slowKnob(i, rel(value)); // Maus am virtuellen SL bleibt direkt
+    return d && knob(i, d);
+  }
   if (cc >= CC.fader && cc < CC.fader + 8) return fader(cc - CC.fader, value);
   if (cc >= CC.soft && cc < CC.soft + 24) return soft(cc - CC.soft, down);
   if (!down && ![CC.play, CC.record].includes(cc)) return;
@@ -995,7 +1014,7 @@ function buildVirtual() {
   const soft1 = el('div', 'vsoft', left), soft2 = el('div', 'vsoft', left), pads = el('div', 'vpads', left);
   const right = el('div', 'vright', v), center = el('div', 'vscreen center', right), faders = el('div', 'vfaders', right);
   const fbtn = el('div', 'vsoft small', right), trans = el('div', 'vtrans', right);
-  const emit = (cc, value) => sl.dispatchEvent(new CustomEvent('cc', { detail: { cc, value } }));
+  const emit = (cc, value) => sl.dispatchEvent(new CustomEvent('cc', { detail: { cc, value, virtual: true } }));
   for (let i = 0; i < 8; i++) {
     const k = el('div', 'vknob', knobs, '<i></i>');
     k.title = 'Mausrad oder ziehen'; k.onwheel = e => { e.preventDefault(); emit(CC.knob + i, e.deltaY > 0 ? 127 : 1); };
@@ -1103,6 +1122,12 @@ $('quick-sawchip').onclick = async () => { await start(); S.layer = true; store.
 $('factory-load').onclick = () => start().then(() => loadFactory(+$('factory').value));
 $('fm-play').onclick = () => start().then(() => tapButton(BTN.play));
 $('mode-fm1').onclick = () => setMode('fm1');
+{
+  const ks = $('knob-sens');
+  ks.innerHTML = KNOB_SENS.map(([n], i) => `<option value="${i}">${n}</option>`).join('');
+  ks.value = S.knobSens;
+  ks.onchange = e => { S.knobSens = +e.target.value; store.set('knobSens', S.knobSens); knobAcc.fill(0); };
+}
 $('firmware').onchange = e => start().then(() => loadFirmware(e.target.value)).then(refreshAll);
 $('mode-saw').onclick = () => setMode('saw');
 $('layer').onclick = () => { S.layer = !S.layer; store.set('layer', S.layer); refreshAll(); };
