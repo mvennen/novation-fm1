@@ -16,7 +16,7 @@ Man kann es auch mit der Maus bedienen. Die Projekte des FM-1 (16 Speicherplätz
 DX7-Bibliothek) werden im Browser gespeichert (IndexedDB).
 
 ## Firmwares
-Wählbar über das Menü auf der Seite oder am Keyboard mit **Shift + Scene ▲**:
+Wählbar über das Menü auf der Seite oder am Keyboard im **Klang-Menü** (siehe unten):
 - **FM1 OPEN**: die Original-Firmware V14, voll gemappt (Displays zeigen alle Parameter, Song-Speicher, Demos).
 - **FELUCCA**: 9 Engines, z. B. Analog, 4-OP-FM, LOFI-Chiptune und Granular.
 - **MELODEE**: Prophet-5, Casio CZ-1, DX7 und SID-Chip (C64).
@@ -35,6 +35,25 @@ Felucca speichert seine Projekte im Browser.
 Knobs 5–8 regeln bei den Community-Firmwares die nächste Seite derselben Familie (z. B. ENV DEST neben ENV), so hat man 8 Parameter auf einmal.
 Anschlagdynamik wirkt bei allen Engines (bei Melodees Prophet-5 kaum, wie beim Original ohne Anschlag). X0X und LCD-4 spielen über die ganze Tastatur mit Anschlag: die Noten gehen an die gewählte Spur (Drums nach General MIDI, C1 = Bassdrum).
 
+## Klang-Menü: Firmware und Engine wechseln
+**Scene ▲** drücken (wenn die Regler schon das FM-1 steuern; sonst zweimal) oder **Shift + Scene ▲**. Die acht Displays
+wechseln dann ins Box-Layout mit drei farbigen Kästen:
+- **Obere/mittlere Kästen = Soft-Reihe 1:** FM1 OPEN · FELUCCA · MELODEE · JANGADA · LCD-4 · X0X · SAW-CHIP · FERTIG. Gefüllt = aktiv.
+- **Untere Kästen = Soft-Reihe 2:** die Engine der gewählten Spur. FM1 OPEN: DX7, 303, 808, PSG, PLUCK, SAMPLER.
+  JANGADA: 13 Engines (Screen ▲▼ blättert zur zweiten Reihe). Felucca, Melodee, X0X und LCD-4 wählen ihre Engine in der Firmware selbst, das Menü zeigt sie nur an.
+- **Pads:** alle Engines auf einmal, in denselben Farben. **Buttons unter den Fadern** oder **Track ◀ ▶:** Spur wählen.
+- **Scene ▲** schließt das Menü, **Scene ▼** springt zu SAW·CHIP. Tastatur, Knobs und Fader spielen beim Wählen weiter.
+
+Das Mitteldisplay zeigt im normalen Betrieb links Firmware und Spur/Engine, rechts Seite und Tempo.
+
+## Was die SL-Displays können
+Über InControl (SysEx, Novation SL MkIII Programmer's Guide) lassen sich nur **Text, Farben und Werte** setzen, keine Bilder oder Pixel:
+- Knob-Layout: je Display 4 Textzeilen à 9 Zeichen, Knob-Symbol mit Wert 0–127, drei RGB-Farbbalken, „ausgewählt“-Rahmen.
+- Box-Layout: je Display 3 Kästen mit je 2 Zeilen à 9 Zeichen, eigene RGB-Farbe, gefüllt oder nur umrandet (genutzt fürs Klang-Menü).
+- Mitteldisplay: 4 Zeilen à 9 Zeichen, drei Farbbalken, dazu kurze Einblendungen mit 2 × 18 Zeichen.
+- Dazu alle Tasten-, Pad- und Fader-LEDs in RGB (fest, blinkend, pulsierend) und die LEDs über den Klaviertasten.
+Die Grafik der Firmwares (240 × 240 Pixel) erscheint deshalb nur im Browser.
+
 ## Belegung
 | SL MkIII | FM-1-Modus (Scene ▲) | SAW·CHIP-Modus (Scene ▼) |
 |---|---|---|
@@ -47,6 +66,7 @@ Anschlagdynamik wirkt bei allen Engines (bei Melodees Prophet-5 kaum, wie beim O
 | Pads | Bank A: 16 Schritte/Noten · Bank B: OP1–6, Tap, Panic, Spur 1–8 | Akkorde der Tonart (oben Dreiklänge, unten Vierklänge mit Bass) |
 | Track ◀ ▶ | Spur wählen | Tonart |
 | Screen ▲▼ | weitere Zusatz-Parameter blättern (sonst ALGORITHM) | – |
+| Scene ▲ / ▼ | Scene ▲ nochmal (oder Shift + Scene ▲) = Klang-Menü | Scene ▲ = zurück zum FM-1 |
 | ◀◀ ▶▶ | Projekt zurück/vor; mit Shift: 16 Demo-Songs laden | dito |
 | Play / Stop / Record / Loop | Sequencer, REC, Tap-Tempo | |
 | Shift + Record | WAV-Aufnahme starten/stoppen (Datei wird heruntergeladen und unter „Aufnahmen“ gelistet) | dito |

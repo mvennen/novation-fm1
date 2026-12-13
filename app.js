@@ -131,12 +131,12 @@ function impulse(ctx, secs) {
 }
 // ---------------- Firmwares: Original (FM1 Open) oder Community-Firmwares der Felucca-Familie ----------------
 const FIRMWARES = [
-  { id: 'open', name: 'FM1 OPEN', desc: 'Original-Firmware V14: DX7-FM, 303, 808, PSG (8-Bit), Pluck, Sampler – 8 Spuren' },
-  { id: 'felucca', name: 'FELUCCA', file: 'firmwares/felucca.wasm', desc: 'Felucca (hugelton): 9 Engines – Analog, 4-OP-FM, Phase, LOFI-Chiptune, Sample, Voice, Trio, Orgel, Granular' },
-  { id: 'melodee', name: 'MELODEE', file: 'firmwares/melodee.wasm', desc: 'Melodee (keremimo): Prophet-5, Casio CZ-1, DX7/FM6 und SID-Chip (C64) – 8-Bit pur' },
-  { id: 'jangada', name: 'JANGADA', file: 'firmwares/jangada.wasm', desc: 'Jangada (zednaked): 13 Engines mit 250 Presets – SUPER SAW, LOFI-8-Bit, 6-OP-FM, Physical Modeling, Granular. Alle Parameter mit Namen auf den SL-Displays.' },
-  { id: 'lcd4', name: 'LCD-4', file: 'firmwares/lcd4.wasm', desc: 'LCD-4 (devrvega): Pocket-Groovebox mit NES/Gameboy-Leads, Juno, 303, 808/909 und Game-&-Watch-Grafik' },
-  { id: 'x0x', name: 'X0X', file: 'firmwares/x0x.wasm', desc: 'X0X (charlesvestal): zwei TB-303, TR-909, TR-808 und Breakbeats – Acid-Groovebox' },
+  { id: 'open', name: 'FM1 OPEN', color: [30, 80, 127], tags: ['DX7 303', '808 PSG'], desc: 'Original-Firmware V14: DX7-FM, 303, 808, PSG (8-Bit), Pluck, Sampler – 8 Spuren' },
+  { id: 'felucca', name: 'FELUCCA', color: [0, 110, 100], tags: ['ANALOG FM', 'GRANULAR'], file: 'firmwares/felucca.wasm', desc: 'Felucca (hugelton): 9 Engines – Analog, 4-OP-FM, Phase, LOFI-Chiptune, Sample, Voice, Trio, Orgel, Granular' },
+  { id: 'melodee', name: 'MELODEE', color: [100, 30, 127], tags: ['PROPHET', 'CZ FM SID'], file: 'firmwares/melodee.wasm', desc: 'Melodee (keremimo): Prophet-5, Casio CZ-1, DX7/FM6 und SID-Chip (C64) – 8-Bit pur' },
+  { id: 'jangada', name: 'JANGADA', color: [127, 80, 0], tags: ['13 ENGINE', 'SUPERSAW'], file: 'firmwares/jangada.wasm', desc: 'Jangada (zednaked): 13 Engines mit 250 Presets – SUPER SAW, LOFI-8-Bit, 6-OP-FM, Physical Modeling, Granular. Alle Parameter mit Namen auf den SL-Displays.' },
+  { id: 'lcd4', name: 'LCD-4', color: [40, 127, 20], tags: ['NES GB', 'JUNO 303'], file: 'firmwares/lcd4.wasm', desc: 'LCD-4 (devrvega): Pocket-Groovebox mit NES/Gameboy-Leads, Juno, 303, 808/909 und Game-&-Watch-Grafik' },
+  { id: 'x0x', name: 'X0X', color: [127, 20, 20], tags: ['2x 303', '909 808'], file: 'firmwares/x0x.wasm', desc: 'X0X (charlesvestal): zwei TB-303, TR-909, TR-808 und Breakbeats – Acid-Groovebox' },
 ];
 const isAlt = () => S.firmware !== 'open';
 async function loadFirmware(id) {
@@ -263,7 +263,8 @@ function drawJgSL() {
     const norm = ok && p.max > p.min ? Math.round((p.v - p.min) * 127 / (p.max - p.min)) : null;
     sl.column(i, ok ? [p.label, p.text, JG_PAGES[i][0].slice(0, 9), JG_ROW2[i]] : ['', '', JG_PAGES[i][0].slice(0, 9), JG_ROW2[i]], col, norm, false);
   });
-  sl.column(8, [`T${st.sel + 1} ${eng?.name || ''}`, eng?.presets[tr.preset] || '', `SEITE ${JG_PAGES[S.jg.page][0]}`, `${st.playing ? 'PLAY ' : ''}OKT ${st.octave >= 0 ? '+' : ''}${st.octave} ${st.globals[0].text}`], col);
+  // Mitteldisplay: je Zeile max. 9 Zeichen (links Firmware/Spur, rechts Preset/Seite)
+  sl.column(8, ['JANGADA', `T${st.sel + 1} ${eng?.name || ''}`, eng?.presets[tr.preset] || '', JG_PAGES[S.jg.page][0]], [(FIRMWARES.find(f => f.id === S.firmware) || FIRMWARES[0]).color, col, col]);
   for (let i = 0; i < 8; i++) sl.rgb(LED.soft + i, i === S.jg.page ? [127, 127, 127] : dim(col, 0.25));
   const row2 = [[60, 40, 127], [60, 40, 127], [127, 80, 0], [127, 80, 0], [0, 80, 127], [0, 80, 127], st.playing ? [0, 127, 0] : [0, 30, 0], [127, 0, 0]];
   row2.forEach((c, i) => sl.rgb(LED.soft + 8 + i, c));
@@ -313,11 +314,114 @@ function drawJgLcd() {
   });
 }
 
-function nextFirmware(d = 1) {
-  const i = FIRMWARES.findIndex(f => f.id === S.firmware);
-  const fw = FIRMWARES[(i + d + FIRMWARES.length) % FIRMWARES.length];
-  sl.notify('FIRMWARE', fw.name + ' ...');
-  return loadFirmware(fw.id).then(refreshAll);
+// ---------------- Klang-Menü: Firmware und Engine am SL wählen (Box-Layout der Displays) ----------------
+// Scene ▲ (im FM-1-Modus) oder Shift + Scene ▲ öffnet es. Obere Kästen/Soft-Reihe 1 = Firmware bzw. SAW·CHIP,
+// untere Kästen/Soft-Reihe 2 = Engine der gewählten Spur, Pads = alle Engines auf einmal, Fader-Buttons = Spur.
+const MENU_ITEMS = [...FIRMWARES,
+  { id: 'saw', name: 'SAW-CHIP', color: [127, 30, 100], tags: ['SUPERSAW', '8-BIT ARP'] },
+  { id: 'close', name: 'FERTIG', color: [70, 70, 70], tags: ['SCENE ^', 'ZURUECK'] }];
+S.menu = false; S.menuPage = 0; S.menuLoading = null;
+function menuEngines() {
+  if (S.firmware === 'open') {
+    const t = S.fm?.state[0] ?? 0;
+    return {
+      tracks: 8, track: t, cur: S.fm ? S.fm.state[8 + t * 20] : -1,
+      list: SOURCES.map((name, i) => ({ name, color: SOURCE_COLOR[i] })),
+      set: i => fm('select', { track: t, source: i }).then(() => { sl.notify(`SPUR ${t + 1} ENGINE`, SOURCES[i]); refreshAll(); }).catch(() => {}),
+      pick: tr => fm('select', { track: tr, source: 6 }).catch(() => {}),
+    };
+  }
+  const st = S.jg.state;
+  if (isJg() && st) return {
+    tracks: 4, track: st.sel, cur: st.tracks[st.sel].engine,
+    list: S.jg.engines.map(e => ({ name: e.name, color: rgbOf(e.color) })),
+    set: i => { jg([['st_engine', st.sel, i], ['st_preset', st.sel, 0]]); sl.notify(`SPUR ${st.sel + 1} ENGINE`, S.jg.engines[i]?.name || ''); },
+    pick: tr => jg([['st_select', tr]]),
+  };
+  // Felucca, Melodee, X0X, LCD-4: Engine wird in der Firmware selbst gewählt; angezeigt wird die aktuelle
+  return { tracks: 0, track: 0, cur: -1, list: [], info: S.fm?.screen?.engine || '' };
+}
+const split9 = n => { n = String(n || '').toUpperCase(); if (n.length <= 9) return [n, '']; const k = n.lastIndexOf(' ', 9); return k > 0 ? [n.slice(0, k), n.slice(k + 1, k + 10)] : [n.slice(0, 9), n.slice(9, 18)]; };
+function toggleMenu(on = !S.menu) {
+  S.menu = on; S.songs = false;
+  if (on) {
+    const E = menuEngines(); S.menuPage = E.cur >= 8 ? 1 : 0;
+    sl.notify('MENUE  Scene^ = zu', 'R1=Firmware R2=Eng');
+  }
+  refreshAll();
+}
+async function menuPickFirmware(i) {
+  const it = MENU_ITEMS[i];
+  if (it.id === 'close') return toggleMenu(false);
+  if (it.id === 'saw') { toggleMenu(false); return setMode('saw'); }
+  if (it.id !== S.firmware) {
+    S.menuLoading = it.id; refreshSL();
+    try { await loadFirmware(it.id); } catch (e) { sl.notify('FEHLER', e.message); }
+    S.menuLoading = null; S.menuPage = 0;
+  }
+  if (S.mode !== 'fm1') { S.mode = 'fm1'; store.set('mode', 'fm1'); }
+  sl.notify('FIRMWARE', it.name);
+  refreshAll();
+}
+// true = Eingabe im Menü verbraucht; Knobs, Fader, Transport usw. arbeiten normal weiter
+function menuCC(cc, value) {
+  const down = value > 0;
+  if (cc >= CC.soft && cc < CC.soft + 24) {
+    if (!down) return true;
+    const i = cc - CC.soft, E = menuEngines();
+    if (i < 8) menuPickFirmware(i);
+    else if (i < 16) { const e = S.menuPage * 8 + i - 8; if (E.list[e]) E.set(e); }
+    else if (i - 16 < E.tracks) E.pick(i - 16);
+    return true;
+  }
+  switch (cc) {
+    case CC.sceneTop: if (down) toggleMenu(false); return true;
+    case CC.sceneBottom: if (down) { toggleMenu(false); setMode('saw'); } return true;
+    case CC.screenUp: case CC.screenDown: {
+      if (!down) return true;
+      const pages = Math.max(1, Math.ceil(menuEngines().list.length / 8));
+      S.menuPage = Math.max(0, Math.min(pages - 1, S.menuPage + (cc === CC.screenUp ? -1 : 1)));
+      refreshSL(); return true;
+    }
+    case CC.trackLeft: case CC.trackRight: if (down) control(2, ENC.select, cc === CC.trackLeft ? -1 : 1); return true;
+    case CC.duplicate: case CC.grid: case CC.padsUp: case CC.padsDown: return true;
+  }
+  return false;
+}
+function menuPad(p, down) {
+  if (!down) return;
+  const E = menuEngines();
+  if (E.list[p]) { E.set(p); S.menuPage = p >= 8 ? 1 : 0; }
+}
+function drawMenuSL() {
+  const E = menuEngines(), page = S.menuPage, fw = FIRMWARES.find(f => f.id === S.firmware) || FIRMWARES[0];
+  const pages = Math.ceil(E.list.length / 8);
+  for (let i = 0; i < 8; i++) {
+    const it = MENU_ITEMS[i];
+    const active = it.id === 'saw' ? S.mode === 'saw' : it.id === S.firmware && S.mode !== 'saw';
+    const loading = S.menuLoading === it.id;
+    const ei = page * 8 + i, e = E.list[ei];
+    let lower;
+    if (e) lower = { texts: split9(e.name), color: e.color, solid: ei === E.cur };
+    else if (!E.list.length && i === 0) lower = { texts: ['ENGINE', String(E.info || '-').slice(0, 9)], color: fw.color, solid: true };
+    else if (!E.list.length && i === 1) lower = { texts: ['WAHL IN', 'DER FW'], color: [50, 50, 50] };
+    else lower = { texts: ['', ''], color: [0, 0, 0] };
+    sl.box(i, [
+      { texts: it.tags, color: dim(it.color, 0.5) },
+      { texts: [loading ? 'LADE ...' : it.name, active ? '> AKTIV <' : ''], color: it.color, solid: active || loading },
+      lower,
+    ]);
+    sl.rgb(LED.soft + i, active ? [127, 127, 127] : dim(it.color, 0.35));
+    sl.rgb(LED.soft + 8 + i, !e ? OFF : ei === E.cur ? [127, 127, 127] : dim(e.color, 0.35));
+    sl.rgb(LED.soft + 16 + i, i >= E.tracks ? OFF : i === E.track ? [127, 127, 127] : [25, 25, 25]);
+  }
+  for (let p = 0; p < 16; p++) { const e = E.list[p]; sl.rgb(LED.pad + p, !e ? OFF : p === E.cur ? [127, 127, 127] : dim(e.color, 0.4)); }
+  const eng = E.list[E.cur], ec = eng?.color || fw.color;
+  sl.column(8, ['KLANGWAHL', S.mode === 'saw' ? 'SAW-CHIP' : fw.name, E.tracks ? `SPUR ${E.track + 1}` : 'ENGINE', (eng?.name || E.info || '-').slice(0, 9)], [[127, 127, 127], fw.color, ec]);
+  sl.rgb(LED.sceneTop, [127, 127, 127]);
+  sl.rgb(LED.screenUp, page > 0 ? [127, 127, 127] : [10, 10, 10]);
+  sl.rgb(LED.screenDown, page < pages - 1 ? [127, 127, 127] : [10, 10, 10]);
+  for (const id of [LED.grid, LED.padsUp, LED.padsDown, LED.duplicate]) sl.rgb(id, OFF);
 }
 // Community-Firmwares liefern nur LEDs und Bild: daraus ein Zustand im Format von FM1 Open
 function altState(leds, keys, playing) {
@@ -510,12 +614,13 @@ const rel = v => (v < 64 ? v : v - 128);
 sl.addEventListener('cc', e => {
   const { cc, value } = e.detail, down = value > 0;
   if (cc === CC.shift) { S.shift = down; return refreshSL(); }
+  if (S.menu && menuCC(cc, value)) return;
   if (cc >= CC.knob && cc < CC.knob + 8) return knob(cc - CC.knob, rel(value));
   if (cc >= CC.fader && cc < CC.fader + 8) return fader(cc - CC.fader, value);
   if (cc >= CC.soft && cc < CC.soft + 24) return soft(cc - CC.soft, down);
   if (!down && ![CC.play, CC.record].includes(cc)) return;
   switch (cc) {
-    case CC.sceneTop: return S.shift ? nextFirmware(1) : setMode('fm1');
+    case CC.sceneTop: return S.shift || S.mode === 'fm1' ? toggleMenu(true) : setMode('fm1');
     case CC.sceneBottom: return setMode('saw');
     case CC.options: S.layer = !S.layer; store.set('layer', S.layer); sl.notify('LAYER', S.layer ? 'FM-1 + SAW-CHIP' : 'aus'); return refreshAll();
     case CC.clear: return panic();
@@ -611,6 +716,7 @@ function soft(i, down) {
 sl.addEventListener('pad', e => {
   const { pad, velocity } = e.detail; if (pad < 0) return;
   const down = velocity > 0;
+  if (S.menu) return menuPad(pad, down);
   if (S.songs) { if (down) (S.shift ? saveSong(pad) : loadSong(pad)).catch(err => sl.notify('FEHLER', err.message)); return; }
   if (S.mode === 'saw') {
     if (down) {
@@ -691,7 +797,7 @@ S.songList = [];
 renderRecordings?.();
 idb.get('songs').then(v => { if (Array.isArray(v)) S.songList = v; renderSongs(); }).catch(() => {});
 function toggleSongs(on = !S.songs) {
-  S.songs = on;
+  S.songs = on; if (on) S.menu = false;
   if (on) sl.notify('SONGS', 'Pad=laden Shift+Pad=sichern');
   refreshAll();
 }
@@ -774,16 +880,18 @@ function drawCommonSL() {
 }
 function drawSL() {
   if (!sl.connected) return;
+  sl.layout(S.menu ? 2 : 1);
+  if (S.menu) { drawCommonSL(); drawMenuSL(); return; }
   drawSLMain();
   if (S.shift && !S.songs) { // Shift gehalten: was Shift + Taste macht
     const H = [
-      ['SHIFT +', 'Scene ^', 'naechste FW', ''], ['SHIFT +', 'Record', 'WAV-Aufnahme', S.rec ? 'LAEUFT' : ''],
+      ['SCENE ^', 'Menue:', 'Firmware', '+ Engine'], ['SHIFT +', 'Record', 'WAV-Aufnahme', S.rec ? 'LAEUFT' : ''],
       ['SHIFT +', 'Loop', 'MIDI-Clock', S.clock ? 'AN' : 'aus'], ['SHIFT +', '<< >>', 'Demo laden', '(FM1 OPEN)'],
       ['DUPLICATE', 'Songs', 'Pad = laden', 'Shift+Pad=sich.'], ['GRID', isJg() ? 'Pads: Steps' : 'Pad-Bank', isJg() ? 'Pad = Step' : '', ''],
       ['SHIFT +', 'Fader-Btn', 'Solo', ''], ['SHIFT +', 'Knob 8', 'Master', ''],
     ];
     H.forEach((t, i) => sl.column(i, t, [127, 110, 0]));
-    sl.column(8, ['SHIFT-HILFE', 'Options = Layer', 'Clear = Panik', 'Scene v = SAW-CHIP'], [127, 110, 0]);
+    sl.column(8, ['SHIFT', 'HILFE', 'Clear=', 'Panik'], [127, 110, 0]);
   }
   if (S.rec) sl.rgb(LED.record, [127, 0, 0]);
   if (S.clock) sl.rgb(LED.loop, [127, 90, 0]);
@@ -798,14 +906,14 @@ function drawSLMain() {
   if (S.songs) {
     const nm = i => S.songList[i]?.name?.slice(0, 9) || '-';
     for (let i = 0; i < 8; i++) sl.column(i, [`${i + 1} ${nm(i)}`.slice(0, 9), '', `${i + 9} ${nm(i + 8)}`.slice(0, 9), ''], S.currentSong === i || S.currentSong === i + 8 ? [127, 127, 127] : [0, 90, 60]);
-    sl.column(8, ['SONGS', 'Pad = laden', 'Shift+Pad = sichern', 'Duplicate = zurueck'], [0, 127, 80]);
+    sl.column(8, ['SONGS', 'Pad=laden', 'Shift+Pad', '=sichern'], [0, 127, 80]);
   } else if (saw) {
     const kn = SAW_KNOBS(S.saw);
     for (let i = 0; i < 8; i++) {
       const [k, name] = kn[i];
       sl.column(i, [name, String(Math.round(S.saw[k] * 100)), PRESETS[i][0], sawRow2Label(i)], i === S.sawPreset ? [127, 127, 127] : sawColor, Math.round(S.saw[k] * 127), i === S.sawPreset);
     }
-    sl.column(8, ['SAW-CHIP', PRESETS[S.sawPreset][0], `${NOTE_NAMES[S.key]} ${SCALES[S.scale][0]}`, `${S.saw.arp ? 'ARP ' : ''}${S.layer ? 'LAYER ' : ''}${S.saw.bpm || 120} BPM`], sawColor);
+    sl.column(8, ['SAW-CHIP', PRESETS[S.sawPreset][0], `${NOTE_NAMES[S.key]} ${SCALES[S.scale][0]}`, S.saw.arp ? `ARP ${S.saw.bpm || 120}` : `${S.saw.bpm || 120} BPM`], sawColor);
   } else {
     const knobs = S.fm?.screen?.knobs || [];
     for (let i = 0; i < 4; i++) {
@@ -823,8 +931,10 @@ function drawSLMain() {
     const tempo = S.fm ? S.fm.state[18] | (S.fm.state[19] << 8) : 120;
     const page = PAGE_NAMES[S.fm?.state[1]] || 'SEITE ' + (S.fm?.state[1] ?? '');
     const more = allExtras().length > 4 ? ` ${Math.floor(S.extraOffset / 4) + 1}/${Math.ceil(allExtras().length / 4)}` : '';
-    if (S.fm?.alt) sl.column(8, [S.fm.screen.page ? `${S.fm.screen.engine} ${S.fm.screen.page}`.trim() : `FW ${ws?.name || ''}`, S.fm.screen.page ? `FW ${ws?.name || ''}` : 'Shift+Scene^ = FW', `${S.padBank ? 'PADS: OP/SPUR' : 'PADS: TASTEN'}${S.layer ? ' +LAYER' : ''}`, playing() ? 'PLAY' : 'STOP'], [127, 127, 127]);
-    else sl.column(8, [`T${t + 1} ${SOURCES[S.fm?.state[8 + t * 20]] || ''} ${page}${more}`, ws?.name || '', `${S.padBank ? 'PADS: OP/SPUR' : 'PADS: STEPS'}${S.layer ? ' +LAYER' : ''}`, `${playing() ? 'PLAY ' : ''}${tempo} BPM`], tc);
+    // Mitteldisplay: je Zeile max. 9 Zeichen; links Firmware + Engine/Spur, rechts Seite + Tempo
+    const fwCol = (FIRMWARES.find(f => f.id === S.firmware) || FIRMWARES[0]).color;
+    if (S.fm?.alt) sl.column(8, [ws?.name || '', S.fm.screen.engine || '-', S.fm.screen.page || '', playing() ? 'PLAY' : 'STOP'], [fwCol, [127, 127, 127], [127, 127, 127]]);
+    else sl.column(8, ['FM1 OPEN', `T${t + 1} ${SOURCES[S.fm?.state[8 + t * 20]] || ''}`, `${page.slice(0, 9 - more.length)}${more}`, playing() ? `PLAY ${tempo}` : `${tempo} BPM`], [fwCol, tc, tc]);
   }
   // Soft-Buttons 1-16
   for (let i = 0; i < 16; i++) {
@@ -901,7 +1011,7 @@ sl.addEventListener('ports', e => {
   const { sl: found, inputs, changed } = e.detail;
   $('midi-status').textContent = found ? 'SL MkIII verbunden (InControl)' : inputs.length ? 'MIDI: ' + inputs.join(', ') : 'Kein MIDI-Gerät gefunden';
   $('midi-status').className = found ? 'ok' : '';
-  if (found && changed) { sl.lightGuide(true); sl.layoutKnob(); sl.notify('MUSIK TOOL', 'FM-1 + SAW-CHIP'); refreshAll(); }
+  if (found && changed) { sl.lightGuide(true); sl.layout(S.menu ? 2 : 1, true); sl.notify('Scene ^ = MENUE', 'Firmware + Engine'); refreshAll(); }
 });
 
 // ---------------- Bildschirm-Oberfläche ----------------
@@ -957,6 +1067,18 @@ function renderFmUi() {
 }
 function renderMap() {
   const saw = S.mode === 'saw';
+  if (S.menu) {
+    $('map').innerHTML = [
+      ['Klang-Menü', 'ist offen: die Displays zeigen Kästen statt Knobs'],
+      ['Soft-Reihe 1 (obere Kästen)', MENU_ITEMS.map(x => x.name).join(' · ') + ' – Firmware laden bzw. SAW·CHIP'],
+      ['Soft-Reihe 2 (untere Kästen)', 'Engine der gewählten Spur (FM1 OPEN: DX7 · 303 · 808 · PSG · PLUCK · SAMPLER, JANGADA: 13 Engines). Screen ▲▼ blättert'],
+      ['Pads', 'alle Engines auf einmal (gleiche Farben wie die Kästen)'],
+      ['Buttons unter Fadern · Track ◀ ▶', 'Spur wählen'],
+      ['Scene ▲ · Scene ▼', 'Menü schließen · SAW·CHIP'],
+      ['Knobs, Fader, Tastatur, Transport', 'arbeiten normal weiter, man kann also beim Wählen spielen'],
+    ].map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
+    return;
+  }
   const rows = !saw && isJg() ? [
     ['Knobs 1-8', 'Die 8 Parameter der aktuellen Seite, Namen und Werte stehen in den Displays'],
     ['Soft-Reihe 1', JG_PAGES.map(p => p[0]).join(' · ') + ' (Parameter-Seiten)'],
@@ -982,7 +1104,7 @@ function renderMap() {
     ['Track ◀ ▶ · Screen ▲▼', 'Spur wechseln · weitere Zusatz-Parameter blättern (sonst ALGORITHM)'],
   ];
   rows.push(['Transport', 'Play/Stop = Sequencer · Record = REC · ◀◀ ▶▶ = Projekt · Shift + ◀◀ ▶▶ = Demo-Songs laden · Loop = Tap-Tempo'],
-    ['Scene oben / unten', 'FM-1 / SAW·CHIP steuern · Shift + Scene oben = nächste Firmware'], ['Options', 'Layer (Tastatur spielt beide)'], ['Duplicate', 'Song-Speicher: Pad = Song laden, Shift + Pad = Song speichern (16 Plätze)'], ['Clear', 'Panic'], ['Grid / Pads ▲▼', 'Pad-Bank (FM-1)']);
+    ['Scene ▲ / ▼', 'FM-1 / SAW·CHIP steuern · Scene ▲ im FM-1-Modus (oder Shift + Scene ▲) = Klang-Menü: Firmware und Engine wählen'], ['Options', 'Layer (Tastatur spielt beide)'], ['Duplicate', 'Song-Speicher: Pad = Song laden, Shift + Pad = Song speichern (16 Plätze)'], ['Clear', 'Panic'], ['Grid / Pads ▲▼', 'Pad-Bank (FM-1)']);
   $('map').innerHTML = rows.map(([a, b]) => `<tr><th>${a}</th><td>${b}</td></tr>`).join('');
 }
 
@@ -1032,11 +1154,20 @@ function renderVirtual() {
   const screens = [...v.querySelectorAll('.vscreens .vscreen'), v.querySelector('.vscreen.center')];
   screens.forEach((s, i) => {
     const c = m.cols[i]; if (!c) return;
-    const t = c.texts.map(x => String(x ?? '').slice(0, 9));
+    const esc = x => String(x ?? '').slice(0, 9).replace(/[<&]/g, ch => ch === '<' ? '&lt;' : '&amp;');
+    const box = i < 8 && c.kind === 'box';
+    s.classList.toggle('box', box);
+    if (box) { // Box-Layout: drei Kästen, gefüllt = gewählt
+      s.style.removeProperty('--bar');
+      s.innerHTML = c.boxes.map(b => `<div class="bx${b.solid ? ' solid' : ''}" style="--c:${css(b.color)}">${(b.texts || []).map(esc).join('<br>')}</div>`).join('');
+      s.classList.remove('sel'); return;
+    }
+    const t = c.texts.map(esc);
     s.style.setProperty('--bar', css(c.color));
+    if (i === 8) { s.style.setProperty('--bar2', css(c.colors?.[1] || c.color)); s.style.setProperty('--bar3', css(c.colors?.[2] || c.color)); }
     s.innerHTML = i < 8
       ? `<b>${t[0] || ''}</b><span>${t[1] || ''}</span><em style="--v:${c.value == null ? 0 : c.value / 1.27}%"></em><small>${t[2] || ''}</small><small>${t[3] || ''}</small>`
-      : `<b>${c.texts[0] || ''}</b><span>${c.texts[1] || ''}</span><small>${c.texts[2] || ''}</small><small>${c.texts[3] || ''}</small>`;
+      : `<div class="cl"><b>${t[0] || ''}</b><span>${t[1] || ''}</span></div><div class="cr"><b>${t[2] || ''}</b><span>${t[3] || ''}</span></div>`;
     s.classList.toggle('sel', !!c.selected);
   });
 }
