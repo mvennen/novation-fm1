@@ -62,7 +62,7 @@ haben selbst kein dauerhaftes Solo; Solo schaltet dort die anderen Spuren stumm.
 wechseln dann ins Box-Layout mit drei farbigen Kästen:
 - **Obere/mittlere Kästen = Soft-Reihe 1:** FM1 OPEN · FELUCCA · MELODEE · JANGADA · LCD-4 · X0X · SAW-CHIP · FERTIG. Gefüllt = aktiv.
 - **Untere Kästen = Soft-Reihe 2:** die Engine der gewählten Spur. FM1 OPEN: DX7, 303, 808, PSG, PLUCK, SAMPLER.
-  JANGADA: 13 Engines (Screen ▲▼ blättert zur zweiten Reihe). SAW-CHIP: SUPERSAW, 8-BIT, KRISTALL, VOX (das Menü bleibt nach der Wahl von SAW-CHIP offen). Felucca, Melodee, X0X und LCD-4 wählen ihre Engine in der Firmware selbst, das Menü zeigt sie nur an.
+  JANGADA: 13 Engines (Screen ▲▼ blättert zur zweiten Reihe). SAW-CHIP: SUPERSAW, 8-BIT, KRISTALL, VOX (das Menü bleibt nach der Wahl von SAW-CHIP offen). FELUCCA und MELODEE: alle wählbaren Engines der Firmware (die Spur startet mit dem ersten Preset bzw. dem INIT-Sound der Engine, wie am ENG-Regler im PRESETS-Browser). LCD-4: die 16 Sounds, auf Spur 1 die 4 Drum-Kits. X0X hat feste Maschinen je Spur: die Kästen sind die Spuren 909, 808, 303 A, 303 B, BREAK.
 - **Pads:** alle Engines auf einmal, in denselben Farben. **Buttons unter den Fadern** oder **Track ◀ ▶:** Spur wählen.
 - **Scene ▲** schließt das Menü, **Scene ▼** springt zu SAW·CHIP. Tastatur, Knobs und Fader spielen beim Wählen weiter.
 

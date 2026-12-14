@@ -46,7 +46,7 @@ class AltFirmware extends AudioWorkletProcessor {
           if (ex.web_store_writes) this.sentWrites = ex.web_store_writes();
           ex.web_master(m.master ?? 2800); ex.web_boot();
         }
-        this.port.postMessage({ type: 'ready', abi: this.abi, midi: !!(ex.web_midi || ex.web_midi_in), sl: !!(ex.sl_track && ex.sl_track_set && ex.sl_mix_get) });
+        this.port.postMessage({ type: 'ready', abi: this.abi, midi: !!(ex.web_midi || ex.web_midi_in), sl: !!(ex.sl_track && ex.sl_track_set && ex.sl_mix_get), eng: !!ex.sl_eng_set });
       } catch (err) { this.port.postMessage({ type: 'error', message: String(err?.message || err) }); }
       return;
     }
@@ -94,6 +94,7 @@ class AltFirmware extends AudioWorkletProcessor {
       this.port.postMessage({ type: 'restored', id: m.id, rc });
     } else if (m.type === 'knob2') { if (ex.sl_knob2) ex.sl_knob2(m.slot | 0, m.value | 0);
     } else if (m.type === 'track') { if (ex.sl_track_set) ex.sl_track_set(m.value | 0); this.publish(); // Spur direkt wählen, sofort melden
+    } else if (m.type === 'engine') { if (ex.sl_eng_set) ex.sl_eng_set(m.value | 0); this.publish(); // Engine der gewählten Spur (Klang-Menü)
     } else if (m.type === 'mix') { // Mixer: Pegel 0..127, Mute bzw. Solo umschalten
       if (m.op === 'level' && ex.sl_mix_level) ex.sl_mix_level(m.track | 0, m.value | 0);
       else if (m.op === 'mute' && ex.sl_mix_mute) ex.sl_mix_mute(m.track | 0);
@@ -158,7 +159,17 @@ class AltFirmware extends AudioWorkletProcessor {
       const mix = []; for (let t = 0, n = Math.min(8, ex.sl_ntracks()); t < n; t++) mix.push(ex.sl_mix_get(t));
       const sig = mix.join(','); if (sig !== this.sentMix) { this.sentMix = sig; msg.mix = mix; }
     }
-    if (msg.leds !== undefined || msg.fb || msg.sectors || msg.store || msg.labels || msg.track !== undefined || msg.mix) this.port.postMessage(msg, transfer);
+    if (ex.sl_eng_n) { // wählbare Engines der gewählten Spur und die aktuelle (Klang-Menü am SL)
+      const names = [], mem8 = new Uint8Array(mem);
+      for (let i = 0, n = Math.min(32, ex.sl_eng_n()); i < n; i++) {
+        let at = ex.sl_eng_name(i) >>> 0, t = '';
+        while (at && mem8[at] && t.length < 16) t += String.fromCharCode(mem8[at++]);
+        names.push(t);
+      }
+      const cur = ex.sl_eng_cur(), sig = names.join('|') + '#' + cur;
+      if (sig !== this.sentEng) { this.sentEng = sig; msg.eng = { names, cur }; }
+    }
+    if (msg.leds !== undefined || msg.fb || msg.sectors || msg.store || msg.labels || msg.track !== undefined || msg.mix || msg.eng) this.port.postMessage(msg, transfer);
   }
   process(_, outputs) {
     if (this.dead) return false;

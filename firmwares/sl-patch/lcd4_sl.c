@@ -87,3 +87,13 @@ SL_EXPORT void sl_mix_solo(int t)
     }
     mark_cfg();
 }
+/* Klang-Menü des SL MkIII: der Sound der gewählten Spur (Spur 1: das Drum-Kit), wie PRESETS in der Firmware.
+ * Dieselbe Schnittstelle wie Felucca und Melodee: sl_eng_n, sl_eng_name, sl_eng_cur, sl_eng_set */
+SL_EXPORT int sl_eng_n(void) { return proj.track == 0 ? EN_NKIT : EN_NSOUND; }
+SL_EXPORT const char *sl_eng_name(int i)
+{
+    if (i < 0 || i >= sl_eng_n()) return "";
+    return proj.track == 0 ? EN_KIT_NAME[i] : en_sound(i)->name;
+}
+SL_EXPORT int sl_eng_cur(void) { return proj.track == 0 ? sk_kit() : (int)snd_of(trk()); }
+SL_EXPORT void sl_eng_set(int i) { if (i >= 0 && i < sl_eng_n() && i != sl_eng_cur()) set_sound(i - sl_eng_cur()); }

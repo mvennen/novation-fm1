@@ -157,7 +157,7 @@ const FIRMWARES = [
 const isAlt = () => S.firmware !== 'open';
 async function loadFirmware(id) {
   const fw = FIRMWARES.find(f => f.id === id) || FIRMWARES[0];
-  S.firmware = fw.id; store.set('firmware', fw.id); S.altLabels = null; S.altLeds = null; S.altTrack = 0; S.altMix = null;
+  S.firmware = fw.id; store.set('firmware', fw.id); S.altLabels = null; S.altLeds = null; S.altTrack = 0; S.altMix = null; S.altEng = null;
   if (fmNode) { const old = fmNode; old.port.onmessage = null; try { old.port.postMessage({ type: 'release' }); old.port.postMessage({ type: 'stop' }); old.disconnect(); } catch {} fmNode = null; }
   for (const p of pending.values()) p.rej(new Error('Firmware gewechselt')); pending.clear();
   S.fm = null; S.alt = null;
@@ -333,6 +333,12 @@ const MENU_ITEMS = [...FIRMWARES,
   { id: 'saw', name: 'SAW-CHIP', color: [127, 30, 100], tags: ['SAW 8-BIT', 'KRIST VOX'] },
   { id: 'close', name: 'FERTIG', color: [70, 70, 70], tags: ['SCENE ^', 'ZURUECK'] }];
 S.menu = false; S.menuPage = 0; S.menuLoading = null;
+const X0X_PARTS = ['909', '808', '303 A', '303 B', 'BREAK'];
+// kräftige Farbe für Platz h (0..1) im Farbkreis, Werte 0..127 wie die SL-LEDs
+function hueColor(h) {
+  const f = n => { const k = (n + h * 6) % 6; return Math.round(127 * (1 - Math.max(0, Math.min(1, k, 4 - k)))); };
+  return [f(5), f(3), f(1)];
+}
 function menuEngines() {
   if (S.mode === 'saw') return { // eigener Synth: Supersaw, 8-Bit, KRISTALL, VOX
     tracks: 0, track: 0, cur: S.saw.wave,
@@ -355,6 +361,22 @@ function menuEngines() {
     pick: selectTrack,
   };
   // Felucca, Melodee, X0X, LCD-4: Engine wird in der Firmware selbst gewählt; angezeigt wird die aktuelle
+  // Felucca, Melodee, LCD-4: die Firmware nennt ihre Engines (LCD-4: Sounds bzw. Drum-Kits), gewählt wird für die aktuelle Spur
+  if (S.altEng) {
+    const t = currentTrack(), names = S.altEng.names;
+    return {
+      tracks: trackCount(), track: t, cur: S.altEng.cur,
+      list: names.map((name, i) => ({ name: name.toUpperCase(), color: hueColor(i / names.length) })),
+      set: i => { fmNode?.port.postMessage({ type: 'engine', value: i }); sl.notify(`SPUR ${t + 1} ENGINE`, names[i].toUpperCase()); },
+      pick: selectTrack,
+    };
+  }
+  // X0X hat feste Maschinen je Spur: die Liste sind die Spuren selbst
+  if (S.firmware === 'x0x') return {
+    tracks: trackCount(), track: currentTrack(), cur: currentTrack(),
+    list: X0X_PARTS.slice(0, trackCount()).map((name, i) => ({ name, color: hueColor(i / X0X_PARTS.length) })),
+    set: selectTrack, pick: selectTrack,
+  };
   return { tracks: trackCount(), track: currentTrack(), cur: -1, list: [], info: S.fm?.screen?.engine || '', pick: selectTrack };
 }
 const split9 = n => { n = String(n || '').toUpperCase(); if (n.length <= 9) return [n, '']; const k = n.lastIndexOf(' ', 9); return k > 0 ? [n.slice(0, k), n.slice(k + 1, k + 10)] : [n.slice(0, 9), n.slice(9, 18)]; };
@@ -473,7 +495,8 @@ function onAlt(m) {
   if (m.leds !== undefined) S.altLeds = [m.leds, m.keys, m.playing];
   if (m.track !== undefined) S.altTrack = m.track;
   if (m.mix) { const first = !S.altMix; S.altMix = m.mix; if (first) renderMap(); }
-  if (m.leds !== undefined || m.labels || m.track !== undefined || m.mix) { S.fm = altState(...(S.altLeds || [0, 0, 0])); renderFmUi(); refreshSL(); }
+  if (m.eng) S.altEng = m.eng;
+  if (m.leds !== undefined || m.labels || m.track !== undefined || m.mix || m.eng) { S.fm = altState(...(S.altLeds || [0, 0, 0])); renderFmUi(); refreshSL(); }
 }
 function renderFirmwareUi() {
   const sel = $('firmware'); if (!sel) return;
