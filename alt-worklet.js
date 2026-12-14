@@ -46,7 +46,7 @@ class AltFirmware extends AudioWorkletProcessor {
           if (ex.web_store_writes) this.sentWrites = ex.web_store_writes();
           ex.web_master(m.master ?? 2800); ex.web_boot();
         }
-        this.port.postMessage({ type: 'ready', abi: this.abi, midi: !!(ex.web_midi || ex.web_midi_in) });
+        this.port.postMessage({ type: 'ready', abi: this.abi, midi: !!(ex.web_midi || ex.web_midi_in), sl: !!(ex.sl_track && ex.sl_track_set && ex.sl_mix_get) });
       } catch (err) { this.port.postMessage({ type: 'error', message: String(err?.message || err) }); }
       return;
     }
@@ -93,11 +93,12 @@ class AltFirmware extends AudioWorkletProcessor {
       }
       this.port.postMessage({ type: 'restored', id: m.id, rc });
     } else if (m.type === 'knob2') { if (ex.sl_knob2) ex.sl_knob2(m.slot | 0, m.value | 0);
-    } else if (m.type === 'track') { if (ex.sl_track_set) ex.sl_track_set(m.value | 0); // Spur direkt wählen
+    } else if (m.type === 'track') { if (ex.sl_track_set) ex.sl_track_set(m.value | 0); this.publish(); // Spur direkt wählen, sofort melden
     } else if (m.type === 'mix') { // Mixer: Pegel 0..127, Mute bzw. Solo umschalten
       if (m.op === 'level' && ex.sl_mix_level) ex.sl_mix_level(m.track | 0, m.value | 0);
       else if (m.op === 'mute' && ex.sl_mix_mute) ex.sl_mix_mute(m.track | 0);
       else if (m.op === 'solo' && ex.sl_mix_solo) ex.sl_mix_solo(m.track | 0);
+      this.publish();
     } else if (m.type === 'release') { this.btn = this.keys = 0; this.queue.push({ b: true, mask: 0 }, { b: false, mask: 0 }); }
   }
   input() { // jede Änderung bleibt ≥ 24 ms Gerätezeit stehen (Entprellung der Firmware)
