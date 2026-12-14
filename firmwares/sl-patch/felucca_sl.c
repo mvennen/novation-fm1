@@ -22,3 +22,4 @@ EXPORT int sl_track(void) { return (int)song.sel; }
 #define EXPORT_SL(name) EXPORT
 static uint32_t slx_ntrk(void) { return NTRK; }
 #include "sl_mix_fel.h"
+#include "sl_eng_fel.h"
