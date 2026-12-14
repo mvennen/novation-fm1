@@ -130,6 +130,11 @@ jeder mit eigenem Vibrato.
 WASI_SDK=/pfad/zu/wasi-sdk-27.0 ./build.sh
 ```
 
+**Version erhöhen:** Nach jeder Änderung an JS- oder wasm-Dateien in `index.html` die Version in `app.js?v=…` erhöhen.
+Die Seite hängt sie an alle nachgeladenen Dateien (Module, Worklets, Firmwares), so mischt Chrome nach einem Update keine
+alten Dateien aus dem Cache mit neuen. Die geladene Version steht unten auf der Seite. Findet die Seite eine Community-Firmware
+ohne die SL-Exporte (Spurwahl, Mixer), meldet sie „veraltete Firmware-Datei“ (Abhilfe: Cmd+Shift+R).
+
 ## Lizenz
 Die FM-1-Teile (`vendor/fm1_open/`, `fm1-worklet.js`, `src/sl_bridge.c`, `fm1.wasm`) stehen unter
 GPLv3 mit der FM1-SDK-Linking-Ausnahme von M-VAVE (`vendor/fm1_open/LICENSE.md`, `COPYING-GPL-3.txt`);

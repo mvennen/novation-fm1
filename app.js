@@ -1,6 +1,13 @@
 // FM-1 + SAW·CHIP am Novation SL MkIII – Hauptprogramm
-import { SL, CC, LED, PAD_NOTES } from './sl.js';
-import { ENGINES, ENGINE_DEFAULT, BANKS } from './engines.js';
+// Version aus index.html (app.js?v=…): hängt an jede Datei, die die Seite nachlädt (Module, Worklets, wasm).
+// So holt Chrome nach einem Update alles neu, statt alte Firmware-Dateien oder Worklets aus dem Cache
+// mit neuem app.js zu mischen (dann ginge z. B. die Spurwahl am SL nur bei FM1 OPEN).
+const VERSION = new URL(import.meta.url).searchParams.get('v') || 'dev';
+const v = f => `${f}?v=${encodeURIComponent(VERSION)}`;
+const { SL, CC, LED, PAD_NOTES } = await import(v('./sl.js'));
+const { ENGINES, ENGINE_DEFAULT, BANKS } = await import(v('./engines.js'));
+// Dateien neu laden, wenn der Server eine neuere hat (sonst kommt 304 aus dem Cache, kostet fast nichts)
+const fetchFile = (f, what = f) => fetch(v(f), { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(what + ' fehlt'); return r.arrayBuffer(); });
 
 const $ = id => document.getElementById(id);
 const sl = new SL();
@@ -104,10 +111,10 @@ async function startAudio() {
   say('Lade FM-1-Engine …');
   // 44,1 kHz wie das FM-1: die Community-Firmwares rechnen fest mit dieser Rate
   try { ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 44100 }); } catch { ctx = new AudioContext({ latencyHint: 'interactive' }); }
-  await ctx.audioWorklet.addModule('fm1-worklet.js');
-  await ctx.audioWorklet.addModule('alt-worklet.js');
-  await ctx.audioWorklet.addModule('supersaw-worklet.js');
-  await ctx.audioWorklet.addModule('rec-worklet.js');
+  await ctx.audioWorklet.addModule(v('fm1-worklet.js'));
+  await ctx.audioWorklet.addModule(v('alt-worklet.js'));
+  await ctx.audioWorklet.addModule(v('supersaw-worklet.js'));
+  await ctx.audioWorklet.addModule(v('rec-worklet.js'));
   const master = fx.master = ctx.createGain(); master.gain.value = 0.9;
   const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -6; comp.ratio.value = 4;
   fx.analyser = ctx.createAnalyser(); fx.analyser.fftSize = 1024;
@@ -157,7 +164,7 @@ async function loadFirmware(id) {
   say(`Lade Firmware ${fw.name} …`);
   if (fw.id === 'open') {
     const [wasm, flash] = await Promise.all([
-      fetch('fm1.wasm').then(r => { if (!r.ok) throw new Error('fm1.wasm fehlt'); return r.arrayBuffer(); }),
+      fetchFile('fm1.wasm'),
       idb.get('flash').catch(() => undefined),
     ]);
     const node = fmNode = new AudioWorkletNode(ctx, 'fm1-engine', {
@@ -172,7 +179,7 @@ async function loadFirmware(id) {
   }
   if (fw.id === 'jangada') return loadJangada(fw);
   const [wasm, sectors] = await Promise.all([
-    fetch(fw.file).then(r => { if (!r.ok) throw new Error(fw.file + ' fehlt'); return r.arrayBuffer(); }),
+    fetchFile(fw.file),
     idb.get('sectors:' + fw.id).catch(() => undefined),
   ]);
   const storeObjs = await idb.get('store:' + fw.id).catch(() => undefined);
@@ -186,7 +193,11 @@ async function loadFirmware(id) {
   node.connect(fx.master);
   S.fm = altState(0, 0, 0);
   renderFirmwareUi();
-  ready.then(() => { sl.notify('FIRMWARE', fw.name); say(`${fw.name} läuft.`); }).catch(e => say('Firmware-Fehler: ' + e.message));
+  ready.then(() => {
+    // Spurwahl und Mixer am SL brauchen die SL-Exporte der Firmware; fehlen sie, ist eine alte Datei im Cache
+    if (!S.altInfo?.sl) { say(`${fw.name}: veraltete Firmware-Datei im Browser-Cache. Bitte Seite mit Cmd+Shift+R neu laden.`); sl.notify('ALTE DATEI', 'CMD+SHIFT+R LADEN'); return; }
+    sl.notify('FIRMWARE', fw.name); say(`${fw.name} läuft.`);
+  }).catch(e => say('Firmware-Fehler: ' + e.message));
   return ready;
 }
 // ---------------- Jangada: DSP mit Parameter-API, voll auf das SL MkIII gemappt ----------------
@@ -201,8 +212,8 @@ S.jg = { page: 0, presetBank: 0, state: null, engines: [], solo: 0 };
 const isJg = () => S.firmware === 'jangada';
 function jg(calls, extra = {}) { fmNode?.port.postMessage({ calls, ...extra }); }
 async function loadJangada(fw) {
-  const wasm = await fetch(fw.file).then(r => { if (!r.ok) throw new Error(fw.file + ' fehlt'); return r.arrayBuffer(); });
-  if (!jgModuleAdded) { await ctx.audioWorklet.addModule('jangada-worklet.js'); jgModuleAdded = true; }
+  const wasm = await fetchFile(fw.file);
+  if (!jgModuleAdded) { await ctx.audioWorklet.addModule(v('jangada-worklet.js')); jgModuleAdded = true; }
   const node = fmNode = new AudioWorkletNode(ctx, 'jangada-dsp', { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { wasm } });
   const ready = new Promise(res => node.port.addEventListener('message', e => { if (e.data.type === 'ready') res(); }));
   node.port.onmessage = e => onJg(e.data);
@@ -1386,4 +1397,5 @@ for (const [name, idx] of Object.entries(ENC)) {
 }
 renderSawUi();
 // Für Tests im Headless-Browser
-window.__musiktool = { S, sl, fx, noteOn, noteOff, start, setMode, loadPreset, setEngine, fm, chordFor };
+if ($('version')) $('version').textContent = 'Version ' + VERSION;
+window.__musiktool = { version: VERSION, S, sl, fx, noteOn, noteOff, start, setMode, loadPreset, setEngine, fm, chordFor };
