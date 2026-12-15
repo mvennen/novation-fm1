@@ -57,7 +57,7 @@ const bank = () => BANKS[ownEng().bank] || PRESETS;
 const sawFaders = () => ownEng().faders || SAW_FADERS;
 const engColor = () => ownEng().color;
 const ownName = () => (ownEng().bank ? ownEng().name : 'SAW-CHIP');
-const fmtParam = ([k, , fmt]) => (fmt ? fmt(S.saw[k]) : String(Math.round(S.saw[k] * 100)));
+const fmtParam = ([k, , fmt]) => (fmt ? fmt(S.saw[k], S.saw) : String(Math.round(S.saw[k] * 100)));
 const ARP_MODES = ['GESPIELT', 'AUF', 'AUF+AB', 'ZUFALL'];
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'H'];
 const SCALES = [['Dur', [0, 2, 4, 5, 7, 9, 11]], ['Moll', [0, 2, 3, 5, 7, 8, 10]]];
@@ -127,6 +127,9 @@ async function startAudio() {
 
   sawNode = new AudioWorkletNode(ctx, 'saw-chip', { numberOfInputs: 0, outputChannelCount: [2] });
   sawNode.port.onmessage = e => { if (e.data.type === 'meter') S.sawMeter = e.data; };
+  // KIESEL-Klangkern (WebAssembly) ins SAW·CHIP-Worklet schicken; ohne Datei bleibt nur KIESEL stumm
+  fetchFile('kiesel.wasm', 'KIESEL-Klangkern').then(b => sawNode.port.postMessage({ type: 'kiesel-wasm', bytes: new Uint8Array(b) }))
+    .catch(e => console.warn(e.message));
   // Effekte nur für SAW·CHIP (FM-1 hat eigene Reverb/Delay)
   fx.dry = ctx.createGain(); fx.delaySend = ctx.createGain(); fx.revSend = ctx.createGain();
   fx.dl = ctx.createDelay(2); fx.dr = ctx.createDelay(2); fx.fb = ctx.createGain(); fx.fb.gain.value = 0.42;
@@ -1150,7 +1153,7 @@ function renderSawUi() {
     };
     kn.forEach(([k, n], i) => add(k, n, `Knob ${i + 1}`));
     sawFaders().forEach(([k, n], i) => add(k, n, `Fader ${i + 1}`));
-    $('presets').innerHTML = ''; // Presets der Engine (Supersaw/8-Bit, KRISTALL oder VOX)
+    $('presets').innerHTML = ''; // Presets der Engine (Supersaw/8-Bit, KRISTALL, VOX oder KIESEL)
     bank().forEach(([n], i) => {
       const b = document.createElement('button'); b.textContent = n; b.dataset.preset = i;
       b.onclick = () => start().then(() => loadPreset(i)); $('presets').append(b);

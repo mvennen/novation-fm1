@@ -1,9 +1,11 @@
 // SAW·CHIP – eigener Synth für das Musik Tool (Supersaw + 8-Bit-Puls + Arpeggiator)
 // Läuft als AudioWorklet. Parameter kommen per port.postMessage({type:'params', p:{...}}).
-// wave: 0 = Supersaw, 1 = 8-Bit-Puls, 2 = KRISTALL (Modal-Synthese), 3 = VOX (Formant-Chor).
+// wave: 0 = Supersaw, 1 = 8-Bit-Puls, 2 = KRISTALL (Modal-Synthese), 3 = VOX (Formant-Chor),
+// 4 = KIESEL (8-Bit-Handheld-Chip, Klangkern als WebAssembly, kommt per Nachricht 'kiesel-wasm').
 // Die beiden neuen Engines liegen in eigenen Dateien; Arpeggiator, Mono und Akkord-Pads gelten für alle.
 import { Kristall } from './kristall-engine.js';
 import { Vox } from './vox-engine.js';
+import { KieselEngine } from './kiesel-engine.js';
 
 const TAU = Math.PI * 2;
 // Verstimmung der 7 Sägezähne nach Analysen des JP-8000-Supersaw (Adam Szabo)
@@ -72,7 +74,7 @@ class SawChip extends AudioWorkletProcessor {
       vowel: 0.5, voice: 0.5, chor: 0.5, breath: 0.1, morph: 0,             // VOX
       wheel: 0, pressure: 0,
     };
-    this.engines = [null, null, new Kristall(sampleRate), new Vox(sampleRate)];
+    this.engines = [null, null, new Kristall(sampleRate), new Vox(sampleRate), new KieselEngine(sampleRate)];
     this.mixL = new Float32Array(128); this.mixR = new Float32Array(128);
     this.held = [];     // gedrückte Tasten in Reihenfolge
     this.arpStep = 0; this.arpClock = 0; this.arpNote = -1;
@@ -82,6 +84,7 @@ class SawChip extends AudioWorkletProcessor {
   }
   msg(m) {
     if (m.type === 'params') Object.assign(this.p, m.p);
+    else if (m.type === 'kiesel-wasm') this.engines[4].attach(m.bytes);
     else if (m.type === 'on') this.noteOn(m.note, m.vel);
     else if (m.type === 'off') this.noteOff(m.note);
     else if (m.type === 'panic') { this.held = []; for (const v of this.voices) { v.amp.stage = 0; v.amp.v = 0; v.note = -1; } for (const e of this.engines) e?.panic(); }

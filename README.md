@@ -3,8 +3,9 @@
 Diese Seite lässt die **originale Klang-Engine des M-VAVE FM-1** im Browser laufen
 (offizielle Open-Source-Firmware *FM1 Open V14*, nach WebAssembly kompiliert) und ergänzt
 **SAW·CHIP**, einen eigenen Synth mit 7-fach-Supersaw, NES-artigem 8-Bit-Puls, Bitcrusher,
-Arpeggiator und Akkord-Pads. Dazu kommen in SAW·CHIP zwei weitere eigene Engines: **KRISTALL** (Modal-Synthese:
-Marimba, Glocken, Klangschalen, Glasharfe) und **VOX** (Formant-Chor, der Vokale singt). Alles wird vom SL MkIII im InControl-Modus gesteuert.
+Arpeggiator und Akkord-Pads. Dazu kommen in SAW·CHIP drei weitere eigene Engines: **KRISTALL** (Modal-Synthese:
+Marimba, Glocken, Klangschalen, Glasharfe), **VOX** (Formant-Chor, der Vokale singt) und **KIESEL**
+(mehrstimmiger 8-Bit-Handheld-Chip, derselbe Klangkern wie das KIESEL-Plugin für GarageBand). Alles wird vom SL MkIII im InControl-Modus gesteuert.
 Es braucht nur Chrome, sonst keine Software.
 
 ## Benutzen
@@ -123,6 +124,17 @@ jeder mit eigenem Vibrato.
 - Fader: VOLUME, BASS (Sänger eine Oktave tiefer), DECAY, SUSTAIN, GLIDE, VIBRATO, DELAY, REVERB.
 - Das Modulationsrad öffnet den Vokal in Richtung I, Aftertouch gibt Vibrato und Glanz.
 - Presets: CHOR AAH, CHOR OOH, MOENCHE, SOPRAN, SOLO, FLUESTERN, MORPH, VOX ARP.
+
+## KIESEL: der 8-Bit-Handheld-Chip in SAW·CHIP
+Wählbar wie KRISTALL und VOX (ENGINE-Button oder Klang-Menü unter SAW-CHIP). Der Klang kommt aus dem KIESEL-Klangkern
+in C, als `kiesel.wasm` gebaut (Quelle: privates Repo `mvennen/kiesel`, Ordner `web/`, `WASI_SDK=… ./web/build.sh`).
+`kiesel-engine.js` rechnet die SAW·CHIP-Regler auf die Chip-Parameter um.
+- Knobs: KANAL (Puls, Wave, Rauschen), FORM (Tastgrad 12,5–75 %, eine von 16 Wellenformen oder 15/7-Bit-Rauschen),
+  HUELLE (ganz links ADSR mit den Fadern, sonst Chip-Hüllkurve von langsam bis kurz), SWEEP (Mitte aus, links abwärts,
+  rechts aufwärts), LO-FI, MODUS (Poly, Echt mit den Kanalgrenzen der Hardware, Chip-Arp), TABELLE (Frame-Tabellen:
+  DUR, MOLL, OKTAVE, AKZENT, TRILLER, DUTY, ECHO), ARP RATE (auch das Tempo des Chip-Arp).
+- Fader: VOLUME, UNISONO (zweiter verstimmter Kanal, Stereo), DECAY, SUSTAIN, GLIDE, VIBRATO, DELAY, REVERB.
+- Presets: PULS LEAD, BLIP, DUR-ARP, CHIP-ARP, WAVE BASS, ORGEL, LASER, LO-FI FLAECHE.
 
 ## Bauen
 `fm1.wasm` ist fertig gebaut eingecheckt. Neu bauen (Linux/macOS, WASI SDK 27):
