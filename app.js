@@ -1161,6 +1161,16 @@ function renderSawUi() {
   }
   for (const inp of host.querySelectorAll('input')) inp.value = p[inp.dataset.k];
   document.querySelectorAll('[data-preset]').forEach(b => b.classList.toggle('on', +b.dataset.preset === S.sawPreset));
+  // Eine Taste je Engine, damit alle fünf sofort sichtbar sind (der Engine-Button schaltet weiter durch)
+  const engHost = $('saw-engines');
+  if (engHost && engHost.childElementCount !== ENGINES.length) {
+    engHost.innerHTML = '';
+    ENGINES.forEach((e, i) => {
+      const b = document.createElement('button'); b.textContent = e.name; b.dataset.engine = i; b.title = e.info || e.name;
+      b.onclick = () => start().then(() => setEngine(i)); engHost.append(b);
+    });
+  }
+  engHost?.querySelectorAll('[data-engine]').forEach(b => b.classList.toggle('on', +b.dataset.engine === p.wave));
   $('saw-wave').textContent = 'Engine: ' + ownEng().name; $('saw-wave').title = ownEng().info || 'Klick = nächste Engine';
   $('saw-mono').textContent = p.mono ? 'Mono' : 'Poly';
   $('saw-arp').textContent = p.arp ? `Arp an (${ARP_MODES[p.arpMode]}, ${p.arpOct} Okt.)` : 'Arp aus';
