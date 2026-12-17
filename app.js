@@ -77,6 +77,7 @@ const S = {
   saw: { ...SAW_DEFAULT, ...store.get('saw', {}) },
   sawPreset: store.get('sawPreset', 0),
   key: store.get('key', 9), scale: store.get('scale', 1), // A-Moll: klingt sofort nach Trance
+  diatonic: store.get('diatonic', 0), sawMap: new Map(), sawCount: new Map(), // diatonischer Modus der Tastatur in SAW·CHIP
   knobSens: store.get('knobSens', 1), // Index in KNOB_SENS (Standard: Fein)
   master: 1023,
   fm: null,          // letzter Frame der FM-1-Engine
@@ -566,7 +567,7 @@ function loadPreset(i, b = bank()) {
   S.sawPreset = i; store.set('sawPreset', i);
   const bpm = S.saw.bpm;
   S.saw = { ...SAW_DEFAULT, ...b[i][1], bpm };
-  sawNode?.port.postMessage({ type: 'panic' });
+  sawNode?.port.postMessage({ type: 'panic' }); S.sawMap.clear(); S.sawCount.clear();
   sendSaw(); sl.notify(ownName(), b[i][0]);
 }
 // Engine wechseln: Supersaw und 8-Bit teilen sich die Presets, KRISTALL und VOX laden ihr erstes Preset
@@ -639,6 +640,41 @@ function trackMix(t) {
 }
 const fmChannel = () => { if (isJg()) return S.jg.state?.sel ?? 0; const t = S.fm ? S.fm.state[0] : 0; return t === 7 ? 9 : t; };
 function targets() { return S.layer ? ['fm1', 'saw'] : [S.mode]; }
+// Diatonischer Modus (nur SAW·CHIP, nur Tastatur): 0 aus, 1 fremde Töne auf den nächsten Ton der Tonart
+// (Gleichstand nach unten), 2 weiße Tasten spielen der Reihe nach die Stufen, C4 = Grundton.
+const DIATONIC_NAMES = ['Aus', 'Einrasten', 'Weiße Tasten'];
+function diatonicNote(note) {
+  const st = SCALES[S.scale][1], key = S.key;
+  let out = note;
+  if (S.diatonic === 1) {
+    const rel = note - key, oct = Math.floor(rel / 12), pc = rel - 12 * oct;
+    let best = 0, dist = 99;
+    for (const c of [...st, 12]) { const d = Math.abs(c - pc); if (d < dist) { dist = d; best = c; } }
+    out = key + 12 * oct + best;
+  } else if (S.diatonic === 2) {
+    const oct = Math.floor((note - 60) / 12), w = oct * 7 + [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][note - 60 - 12 * oct];
+    const so = Math.floor(w / 7);
+    out = 60 + key + 12 * so + st[w - 7 * so];
+  }
+  while (out < 0) out += 12;
+  while (out > 127) out -= 12;
+  return out;
+}
+const mapsKeys = from => from === 'keys' || from === 'pc';
+function sawOn(note, vel, from) {
+  const n = mapsKeys(from) ? diatonicNote(note) : note;
+  if (mapsKeys(from)) S.sawMap.set(note, n);
+  S.sawCount.set(n, (S.sawCount.get(n) || 0) + 1);
+  sawNode?.port.postMessage({ type: 'on', note: n, vel });
+}
+function sawOff(note, from) {
+  let n = note;
+  if (mapsKeys(from) || from === 'pedal') { n = S.sawMap.get(note) ?? note; S.sawMap.delete(note); }
+  const c = (S.sawCount.get(n) || 1) - 1;
+  if (c > 0) { S.sawCount.set(n, c); return; } // eine andere Taste hält denselben Ton noch
+  S.sawCount.delete(n);
+  sawNode?.port.postMessage({ type: 'off', note: n });
+}
 function noteOn(note, vel, from = 'keys') {
   if (from === 'keys') S.lastNote = note;
   const tg = targets(), ch = fmChannel();
@@ -647,7 +683,7 @@ function noteOn(note, vel, from = 'keys') {
   S.sustained.delete(note);
   for (const t of tg) {
     if (t === 'fm1') fmFire('midi', { data: new Uint8Array([0x90 | ch, note, Math.max(1, vel)]) });
-    else sawNode?.port.postMessage({ type: 'on', note, vel: vel / 127 });
+    else sawOn(note, vel / 127, from);
   }
   keyLeds();
 }
@@ -657,7 +693,7 @@ function noteOff(note, from = 'keys', sustainedTg) {
   if (S.pedal && from === 'keys') { S.sustained.set(note, tg); keyLeds(); return; }
   for (const t of tg) {
     if (t === 'fm1') fmFire('midi', { data: new Uint8Array([0x80 | (tg.ch ?? fmChannel()), note, 0]) });
-    else sawNode?.port.postMessage({ type: 'off', note });
+    else sawOff(note, from);
   }
   keyLeds();
 }
@@ -672,7 +708,7 @@ function pedal(down) {
   }
 }
 function panic() {
-  fmFire('panic'); sawNode?.port.postMessage({ type: 'panic' });
+  fmFire('panic'); sawNode?.port.postMessage({ type: 'panic' }); S.sawMap.clear(); S.sawCount.clear();
   S.held.clear(); S.sustained.clear(); S.padNotes.clear(); keyLeds();
   sl.notify('PANIC', 'Alle Noten aus');
 }
@@ -817,7 +853,9 @@ function soft(i, down) {
       case 3: setSaw('arpOct', (p.arpOct % 3) + 1); break;
       case 4: setSaw('arpMode', (p.arpMode + 1) % 4); break;
       case 5: case 6: S.key = (S.key + (i === 13 ? -1 : 1) + 12) % 12; store.set('key', S.key); refreshAll(); break;
-      case 7: S.scale = 1 - S.scale; store.set('scale', S.scale); refreshAll(); break;
+      case 7:
+        if (S.shift) { setDiatonic((S.diatonic + 1) % 3); return sl.notify('DIATONISCH', DIATONIC_NAMES[S.diatonic].toUpperCase()); }
+        S.scale = 1 - S.scale; store.set('scale', S.scale); refreshAll(); break;
     }
     if (i >= 13) sl.notify('TONART', NOTE_NAMES[S.key] + ' ' + SCALES[S.scale][0]);
     return;
@@ -1176,6 +1214,9 @@ function renderSawUi() {
   $('saw-arp').textContent = p.arp ? `Arp an (${ARP_MODES[p.arpMode]}, ${p.arpOct} Okt.)` : 'Arp aus';
   $('saw-arp').classList.toggle('on', !!p.arp);
   $('saw-key').textContent = `Tonart: ${NOTE_NAMES[S.key]} ${SCALES[S.scale][0]}`;
+  $('saw-scale').textContent = SCALES[S.scale][0] === 'Dur' ? '→ Moll' : '→ Dur';
+  $('saw-diat').textContent = 'Diatonisch: ' + DIATONIC_NAMES[S.diatonic];
+  $('saw-diat').classList.toggle('on', S.diatonic > 0);
   $('mode-fm1').classList.toggle('on', S.mode === 'fm1');
   $('mode-saw').classList.toggle('on', S.mode === 'saw');
   $('layer').classList.toggle('on', S.layer);
@@ -1240,6 +1281,7 @@ function renderMap() {
     ['Soft-Reihe 2', SAW_ROW2.join(' · ') + ' (ENGINE: ' + ENGINES.map(e => e.name).join(' → ') + ')'],
     ['Pads', 'Akkorde der Tonart: oben Dreiklänge I–VII + I, unten Vierklänge mit Bass'],
     ['Track ◀ ▶', 'Tonart wechseln'],
+    ['Shift + SCALE', 'Diatonisch: Aus → Einrasten (Töne außerhalb der Tonart werden gezogen) → Weiße Tasten (C4 = Grundton, weiße Tasten spielen die Stufen)'],
     ['Buttons unter Fadern', 'Mute der FM-1-Spuren (Shift: Solo)'],
   ] : [
     ...base,
@@ -1395,6 +1437,9 @@ $('saw-wave').onclick = () => setEngine(S.saw.wave + 1);
 $('saw-mono').onclick = () => setSaw('mono', 1 - S.saw.mono);
 $('saw-arp').onclick = () => setSaw('arp', 1 - S.saw.arp);
 $('saw-key').onclick = () => { S.key = (S.key + 1) % 12; store.set('key', S.key); refreshAll(); };
+$('saw-scale').onclick = () => { S.scale = 1 - S.scale; store.set('scale', S.scale); refreshAll(); };
+$('saw-diat').onclick = () => setDiatonic((S.diatonic + 1) % 3);
+function setDiatonic(v) { S.diatonic = v; store.set('diatonic', v); refreshAll(); }
 // FM-1-Panel am Bildschirm (für Maus): Buttons halten, Regler per Mausrad/Klick
 for (const [name, idx] of Object.entries(BTN)) {
   if (name === 'play') continue;

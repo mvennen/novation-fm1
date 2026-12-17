@@ -136,6 +136,13 @@ in C, als `kiesel.wasm` gebaut (Quelle: privates Repo `mvennen/kiesel`, Ordner `
 - Fader: VOLUME, UNISONO (zweiter verstimmter Kanal, Stereo), DECAY, SUSTAIN, GLIDE, VIBRATO, DELAY, REVERB.
 - Presets: PULS LEAD, BLIP, DUR-ARP, CHIP-ARP, WAVE BASS, ORGEL, LASER, LO-FI FLAECHE.
 
+## Diatonischer Modus (alle SAW·CHIP-Engines)
+Taste „Diatonisch“ unter den Presets, am SL MkIII Shift + SCALE. Er nutzt die eingestellte Tonart (Grundton und Dur/Moll).
+- **Einrasten:** Töne außerhalb der Tonart werden auf den nächsten Ton der Tonart gezogen (bei Gleichstand nach unten).
+- **Weiße Tasten:** die weißen Tasten spielen der Reihe nach die Stufen der Tonart, C4 ist der Grundton; schwarze Tasten
+  spielen wie die weiße links daneben. So spielt man jede Tonart, als wäre sie C-Dur.
+Gilt für Tastatur und Computertastatur, auch mit Arpeggiator; die Akkord-Pads bleiben wie sie sind.
+
 ## Bauen
 `fm1.wasm` ist fertig gebaut eingecheckt. Neu bauen (Linux/macOS, WASI SDK 27):
 ```
